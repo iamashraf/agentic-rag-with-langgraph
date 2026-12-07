@@ -130,8 +130,18 @@ def test_failed_web_search_is_an_error_not_evidence():
 
 def test_model_failure_returns_partial_research():
     result = research_company(FakeModel([NO]), "Apple", "tech", kb, web)
-    assert len(result.evidence) == 1 and not result.sufficient
-    assert result.errors[0].startswith("model:")
+    assert [e.origin for e in result.evidence] == ["internal_kb", "web"]  # web still tried
+    assert result.errors == ["model: IndexError"] and result.sufficient
+
+
+def test_grader_failure_still_searches_the_web_within_the_cap():
+    sent = []
+    model = FakeModel([])  # the first grade raises
+    result = research_company(
+        model, "Apple", "tech", kb, lambda q: sent.append(q) or web(q), max_tool_calls=3
+    )
+    assert len(sent) == 2 and result.errors == ["model: IndexError"]
+    assert result.missing == ["strengths", "weaknesses"] and not result.sufficient
 
 
 def test_model_text_never_reaches_the_web_query():

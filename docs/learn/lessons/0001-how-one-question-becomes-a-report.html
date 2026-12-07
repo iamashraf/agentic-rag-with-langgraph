@@ -19,10 +19,10 @@
 </nav>
 </header>
 <h1>How one question becomes a report</h1>
-<p class="lede">Win for this lesson: you can name each node a question passes through, and what each one adds to the state.</p>
+<p class="lede">After this lesson you can name each node a question passes through and what each node adds to the state.</p>
 
-<h2>1. The idea in one picture</h2>
-<p>An <b>agent</b> is a loop in which a model picks the next action and code runs it. This app runs one research agent per company, inside a <b>graph</b>: a set of steps with rules for which step runs next.</p>
+<h2>1. The flow</h2>
+<p>An <b>agent</b> is a loop in which a model picks the next action and code runs it. This app runs one research agent per company inside a <b>graph</b>. A graph is a set of steps with rules for which step runs next. The app builds it with LangGraph, a Python library.</p>
 <figure class="diagram"><pre>agentic-rag ask Amazon
         |
      profile ---- not a real company ----&gt; reject --&gt; END
@@ -32,7 +32,7 @@
         +--&gt; research (competitor 2) --+</pre></figure>
 
 <h2>2. The command starts the graph</h2>
-<p><code>main</code> loads settings, opens the vector store and loads new or changed documents. A <b>vector store</b> finds text by similarity of meaning. Then it checks that the model can call tools, builds the graph and runs it.</p>
+<p><code>main</code> loads settings and opens the vector store. A <b>vector store</b> is a database that finds text by similarity of meaning. It then loads new or changed documents. Before it builds and runs the graph, it checks that the model can call tools.</p>
 <pre data-file="src/agentic_rag/cli.py"><code>model = get_chat_model(settings)
 check_tool_calling(model)
 app = build_graph(
@@ -42,9 +42,10 @@ app = build_graph(
     settings.max_tool_calls,
     settings.max_parallel_research,
 )
-run_ask(app, args.company)</code></pre>
+if not run_ask(app, args.company):
+    sys.exit(1)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/cli.py"><code>src/agentic_rag/cli.py</code></a></p>
-<p><code>run_ask</code> streams the run. Progress goes to stderr and the report goes to stdout.</p>
+<p><code>run_ask</code> streams the run, which means it receives output while the graph is still working. It prints progress to stderr and the report to stdout.</p>
 <pre data-file="src/agentic_rag/cli.py"><code>for mode, event in app.stream({"company_name": company}, stream_mode=["updates", "custom"]):
     if mode == "custom":
         streamed = True
@@ -52,8 +53,8 @@ run_ask(app, args.company)</code></pre>
         continue</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/cli.py"><code>src/agentic_rag/cli.py</code></a></p>
 
-<h2>3. The wiring</h2>
-<p>A <b>node</b> is a function that reads the <b>state</b> and returns the keys it changes. An <b>edge</b> says what runs next.</p>
+<h2>3. Nodes and edges</h2>
+<p>The <b>state</b> is the data the steps share. A <b>node</b> is a function that reads the state and returns the keys it changes. An <b>edge</b> says which node runs next.</p>
 <pre data-file="src/agentic_rag/graph.py"><code>graph = StateGraph(AgentState)
 graph.add_node("profile", profile)
 graph.add_node("research", research)
@@ -66,15 +67,15 @@ graph.add_edge("reject", END)
 graph.add_edge("report", END)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
 <pre data-file="src/agentic_rag/state.py"><code>class AgentState(TypedDict, total=False):
-    company_name: str  # input
+    company_name: str
     profile: CompanyProfile
     # `|` merges the results of research nodes that run in parallel
     research: Annotated[dict[str, CompanyResearch], lambda a, b: a | b]
     final_report: str</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/state.py"><code>src/agentic_rag/state.py</code></a></p>
 
-<h2>4. Node: profile</h2>
-<p><code>profile</code> runs one web search, then asks the model for a typed answer: is it real, its sector (from a fixed list) and competitors. The company name is your input, with known aliases merged. <b>Structured output</b> means the model must fill a schema instead of writing free text.</p>
+<h2>4. The profile node</h2>
+<p><code>profile</code> runs one web search and then asks the model for structured output. <b>Structured output</b> means the model must fill a schema, a set of named and typed fields, instead of writing free text. The fields say whether the company is real, its sector (from a fixed list) and its competitors. The company name comes from your input, and code maps known aliases to one name.</p>
 <pre data-file="src/agentic_rag/nodes/company.py"><code>profile = model.with_structured_output(CompanyProfile).invoke(
     [
         ("system", SYSTEM),</code></pre>
@@ -88,8 +89,8 @@ graph.add_edge("report", END)</code></pre>
         competitors.append(competitor)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/company.py"><code>src/agentic_rag/nodes/company.py</code></a></p>
 
-<h2>5. Fan out: one agent per company</h2>
-<p><code>fan_out</code> returns one <code>Send</code> per company. Each <code>Send</code> starts a <code>research</code> node with its own small input.</p>
+<h2>5. One agent per company</h2>
+<p>To fan out is to start several runs of a node at once. <code>fan_out</code> returns one <code>Send</code> object per company. Each <code>Send</code> starts a <code>research</code> node with its own small input.</p>
 <pre data-file="src/agentic_rag/graph.py"><code>def fan_out(state: AgentState):
     found = state["profile"]
     if not found.is_real:
@@ -100,18 +101,18 @@ graph.add_edge("report", END)</code></pre>
     ]</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
 <pre data-file="src/agentic_rag/graph.py"><code>def research(task: dict):
-    result = research_company(
-        model, task["company"], task["sector"], kb_search, web_search, max_tool_calls
-    )
+    with slots:  # waiting here, not at the model, so requests do not time out in its queue
+        result = research_company(
+            model, task["company"], task["sector"], kb_search, web_search, max_tool_calls
+        )
     return {"research": {task["company"]: result}}</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
-<p>Lessons 2 and 3 open up <code>research_company</code>.</p>
+<p>Lessons 2 and 3 explain <code>research_company</code>.</p>
 
-<h2>6. Node: report</h2>
-<p><code>report</code> runs after the research nodes finish. The model picks quotes as JSON lines, and code builds the report from the quotes it finds in their sources.</p>
+<h2>6. The report node</h2>
+<p><code>report</code> runs after the research nodes finish. The model picks quotes and writes them as JSON, one object per line. Code builds the report from the quotes it finds in their sources.</p>
 <pre data-file="src/agentic_rag/nodes/report.py"><code>emit("## Executive summary\n\n")
-tokens = (str(chunk.text) for chunk in model.stream([("system", SYSTEM), ("human", prompt)]))
-for claim in parse_claims(tokens):</code></pre>
+for claim in parse_claims(tokens()):</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/report.py"><code>src/agentic_rag/nodes/report.py</code></a></p>
 <p>A summary line prints as soon as its quote is found. The comparison table and sources print after the model finishes.</p>
 
@@ -139,7 +140,7 @@ for claim in parse_claims(tokens):</code></pre>
 <button>The report node writes a report with no evidence in it</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="1" data-why="Summary lines are emitted inside the claim loop. Table cells are collected first.">
+<div class="q" data-correct="1" data-why="Code prints summary lines inside the claim loop. A claim is one quote the model picked. Code collects all table cells before it prints the table.">
 <p>Which part of the report can print while the model is still writing?</p>
 <button>The comparison table, one row at a time as rows arrive</button>
 <button>The summary lines, each one after its claim is checked</button>
@@ -149,10 +150,10 @@ for claim in parse_claims(tokens):</code></pre>
 <p class="score" id="score"></p>
 
 <h2>Read next</h2>
-<p>Primary source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a> (68 lines). Then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>Read <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a> (75 lines), then the <a href="../reference/glossary.html">glossary</a>.</p>
 <p>Next lesson: <a href="0002-how-the-model-uses-tools.html">how the model uses tools</a>.</p>
 
-<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+<footer>If this lesson and the code disagree, trust the code and report the difference.</footer>
 </main>
 <script src="../assets/quiz.js"></script>
 </body></html>

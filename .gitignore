@@ -6,7 +6,6 @@ dist/
 .ruff_cache/
 .venv
 
-# Secrets
 .env
 .env.*
 !.env.example

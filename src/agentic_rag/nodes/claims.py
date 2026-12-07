@@ -16,7 +16,6 @@ FIELDS = ("strategy", "tactics", "strengths", "weaknesses")
 MIN_QUOTE_CHARS = 20
 MAX_SENTENCE_CHARS = 1_500  # longer is dropped, never cut
 MAX_BUFFER = 8_000
-# a full stop, "!" or "?" before a space, or a blank line
 _BREAK = re.compile(r"([.!?][\"'”’)\]*]*)\s+|\n\s*\n\s*")
 # a full stop after one of these does not end a sentence
 _ABBREVIATIONS = set(

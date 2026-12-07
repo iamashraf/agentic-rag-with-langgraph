@@ -55,7 +55,6 @@ class WebSearch:
     def _note_retry_after(self, response: requests.Response, **_) -> None:
         """The Tavily library drops response headers, so read this one on the way past."""
         value = response.headers.get("Retry-After", "")
-        # shortcut: only the seconds form, add HTTP-date parsing if a server sends it
         self._local.retry_after = float(value) if value.isdigit() else 0.0
 
     def __call__(self, query: str, max_results: int = 5) -> list[WebResult]:
@@ -92,6 +91,6 @@ class WebSearch:
                 # jitter, so agents that failed together do not retry together
                 wait = BACKOFF_SECONDS * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
                 wait = max(wait, self._local.retry_after)
-                if self._clock() + wait >= deadline - 1:  # no time left for another try
+                if self._clock() + wait >= deadline - 1:
                     raise failed from exc
                 self._sleep(wait)

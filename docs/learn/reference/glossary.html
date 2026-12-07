@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Glossary: agentic-rag-with-langgraph</title>
+<title>Glossary for agentic-rag-with-langgraph</title>
 <link rel="stylesheet" href="../assets/style.css"></head>
 <body><main>
 <header class="course">
@@ -19,34 +19,34 @@
 </nav>
 </header>
 <h1>Glossary</h1>
-<p class="lede">Terms as this repository uses them.</p>
+<p class="lede">This page defines terms as this repository uses them.</p>
 <table>
 <tr><th>Term</th><th>Meaning here</th></tr>
 <tr><td>Agent</td><td>A loop in which a model picks the next action and code runs it.</td></tr>
 <tr><td>Agentic RAG</td><td>RAG in which the system judges what it found and decides what to search next.</td></tr>
 <tr><td>Backoff</td><td>Waiting longer after each failed attempt.</td></tr>
-<tr><td>Circuit breaker</td><td>A switch that stops calls to a service that cannot succeed.</td></tr>
-<tr><td>Claim</td><td>One pick by the report model: a source number and a quote. Code prints the whole sentences around it.</td></tr>
+<tr><td>Circuit breaker</td><td>A flag that stops calls to a service once they cannot succeed.</td></tr>
+<tr><td>Claim</td><td>One pick by the report model, made of a source number and a quote. Code prints the whole sentences around it.</td></tr>
 <tr><td>Competitor</td><td>A company the profile step names beside the target.</td></tr>
 <tr><td>Edge</td><td>A rule for which node runs next.</td></tr>
 <tr><td>Embedding</td><td>A list of numbers for a text. Similar texts get similar numbers.</td></tr>
 <tr><td>Evidence</td><td>One citable piece of research, from the knowledge base or the web.</td></tr>
 <tr><td>Grade</td><td>A model's answer to which report fields the knowledge base evidence cannot answer.</td></tr>
-<tr><td>Jitter</td><td>A random change to a wait, so callers do not retry together.</td></tr>
+<tr><td>Jitter</td><td>A random change to a wait. It stops callers from retrying at the same moment.</td></tr>
 <tr><td>Knowledge base</td><td>Your documents from <code>corpus/</code>, stored in the vector store.</td></tr>
 <tr><td>Node</td><td>A function in the graph that reads state and returns changes.</td></tr>
 <tr><td>Prompt injection</td><td>Text in the data that the model obeys as an instruction.</td></tr>
-<tr><td>RAG</td><td>Retrieval-augmented generation: find text first, then have the model answer from it.</td></tr>
+<tr><td>RAG</td><td>Retrieval-augmented generation. The app finds text first, then the model answers from it.</td></tr>
 <tr><td>Reducer</td><td>How a new state value combines with the old one.</td></tr>
-<tr><td>Send</td><td>A LangGraph object that runs a node with its own input. Used to fan out.</td></tr>
+<tr><td>Send</td><td>A LangGraph object that runs a node with its own input. The app uses it to fan out, which means starting several runs of one node.</td></tr>
 <tr><td>State</td><td>The data the nodes share.</td></tr>
-<tr><td>Structured output</td><td>A reply that must fill a schema, instead of free text.</td></tr>
+<tr><td>Structured output</td><td>A reply that must fill a schema, which is a set of named, typed fields. It is not free text.</td></tr>
 <tr><td>Target</td><td>The company you asked about.</td></tr>
 <tr><td>Tool</td><td>A function the model can ask the app to run.</td></tr>
-<tr><td>Tool call</td><td>The model's request: a tool name, arguments and an id.</td></tr>
+<tr><td>Tool call</td><td>The model's request, made of a tool name, arguments and an id.</td></tr>
 <tr><td>Vector store</td><td>A database that finds text by embedding similarity. Here it is Chroma.</td></tr>
 </table>
 
-<footer>If this page does not match the code, the code wins.</footer>
+<footer>If this page and the code disagree, trust the code.</footer>
 </main>
 </body></html>

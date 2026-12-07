@@ -56,8 +56,11 @@ def build_graph(
 
     def report(state: AgentState):
         writer = get_stream_writer()
-        text = write_report(model, state["profile"], state["research"], writer=writer)
-        return {"final_report": text}
+        errors: list[str] = []
+        text = write_report(
+            model, state["profile"], state["research"], writer=writer, errors=errors
+        )
+        return {"final_report": text, "report_errors": errors}
 
     graph = StateGraph(AgentState)
     graph.add_node("profile", profile)

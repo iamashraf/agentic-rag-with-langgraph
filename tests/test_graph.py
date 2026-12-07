@@ -14,7 +14,7 @@ def _app(monkeypatch, profile):
         graph_module, "research_company", lambda model, company, *a: CompanyResearch(company=company)
     )
 
-    def report(model, found, research, writer):
+    def report(model, found, research, writer, errors):
         writer("report:" + ",".join(sorted(research)))
         return "done"
 

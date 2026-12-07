@@ -1,6 +1,6 @@
 # Learn how agentic-rag-with-langgraph works
 
-Five short lessons for Python developers who are new to agents. Each lesson follows one path through the code, quotes the real lines, and ends with a quiz. The reference pages hold the LangGraph features, the trust boundaries and the terms.
+Five short lessons for Python developers who are new to agents. Each lesson follows one path through the code, quotes lines from the code, and ends with a quiz. The reference pages cover LangGraph, trust boundaries and terms.
 
 ## Lessons
 
@@ -16,6 +16,6 @@ Five short lessons for Python developers who are new to agents. Each lesson foll
 - [Trust boundaries](reference/trust-boundaries.html)
 - [Glossary](reference/glossary.html)
 
-## Open them
+## Read the pages
 
-Open any `.html` file in a browser. There is no build step. The pages print well on paper. If a page does not match the code, the code wins.
+Open any `.html` file in a browser. There is no build step. If a page and the code disagree, trust the code.

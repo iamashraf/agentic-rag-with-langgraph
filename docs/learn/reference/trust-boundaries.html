@@ -19,7 +19,7 @@
 </nav>
 </header>
 <h1>Trust boundaries</h1>
-<p class="lede">A <b>trust boundary</b> is where data from a source you do not control enters your program. This page lists what each source can affect.</p>
+<p class="lede">A <b>trust boundary</b> is where data from a source you do not control enters your program. This page lists what each source can affect. Names such as "profile model" and "grader" mean roles of one chat model, each with its own prompt.</p>
 
 <h2>The model</h2>
 <table>
@@ -33,21 +33,21 @@
 
 <h2>Web pages</h2>
 <ul>
-<li>They are read by the profile and report models only. The tool-calling model and the grader never see them.</li>
+<li>Only the profile and report models read them. The tool-calling model and the grader never see them.</li>
 <li>Their words can reach later prompts and web queries through a competitor name, within the name filter's limits.</li>
-<li>Their text can appear in the report as quotes that pass the checks. Their addresses appear under "Sources".</li>
-<li>The sanitizer strips the link forms it matches and escapes <code>&lt;</code> in report quotes.</li>
+<li>The report can quote their text if the quote passes the checks. It lists their addresses under "Sources".</li>
+<li>The sanitizer is the code that cleans text before printing. In report quotes it strips the link forms it matches and escapes <code>&lt;</code>.</li>
 </ul>
 
 <h2>Your documents</h2>
 <ul>
-<li>They are read by the research, grading and report models, so a hostile document can steer them too.</li>
-<li>Naming a company in them is enough to keep a competitor the model proposed.</li>
-<li>Their text is sent to your model and embedding provider. With <code>OPENAI_BASE_URL</code> unset, that is OpenAI.</li>
-<li>Their text is not put into web queries by code.</li>
+<li>The research, grading and report models read them, so a hostile document can steer those models too.</li>
+<li>If they name a competitor that the model proposed, code keeps that competitor.</li>
+<li>The app sends their text to your model and embedding provider. An embedding is a list of numbers that represents a text. If <code>OPENAI_BASE_URL</code> is unset, the provider is OpenAI.</li>
+<li>Code does not put their text into web queries.</li>
 </ul>
 
-<h2>Where the limits live</h2>
+<h2>Code that enforces the limits</h2>
 <table>
 <tr><th>Limit</th><th>Code</th></tr>
 <tr><td>Tool arguments and call cap</td><td><a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></td></tr>
@@ -55,8 +55,8 @@
 <tr><td>Quote check</td><td><a href="../../../src/agentic_rag/nodes/claims.py"><code>src/agentic_rag/nodes/claims.py</code></a></td></tr>
 <tr><td>Text cleaning and source addresses</td><td><a href="../../../src/agentic_rag/nodes/sanitize.py"><code>src/agentic_rag/nodes/sanitize.py</code></a> and <a href="../../../src/agentic_rag/nodes/report.py"><code>src/agentic_rag/nodes/report.py</code></a></td></tr>
 </table>
-<p>These limits do not check truth or meaning, and do not make injection impossible. Read the report as a draft and open the sources. Open attacks are in <a href="../lessons/0005-untrusted-text.html">lesson 5</a>.</p>
+<p>Prompt injection is text in the data that a model obeys as an instruction. These limits do not make it impossible, and they do not check truth or meaning. Read the report as a draft and open the sources. <a href="../lessons/0005-untrusted-text.html">Lesson 5</a> lists the attacks that still work.</p>
 
-<footer>If this page does not match the code, the code wins.</footer>
+<footer>If this page and the code disagree, trust the code.</footer>
 </main>
 </body></html>

@@ -176,14 +176,13 @@ def research_company(
                 messages.append(ToolMessage(f"Error: {error}", tool_call_id=bad["id"]))
             regrade()
             messages.append(HumanMessage(f"Still missing: {', '.join(out.missing) or 'nothing'}"))
-        # Code, not a model, searches the web for each field still missing.
-        # With max_tool_calls == 1 the KB lookup spends the whole budget: no web search.
-        for field in out.missing:
-            if used >= max_tool_calls:
-                break
-            run("search_web", {"topic": field})
-        settle(out.missing)
     except Exception as e:  # model failure: keep the partial research
-        out.sufficient = False
         out.errors.append(f"model: {type(e).__name__}")
+    settle(out.missing)  # a failed grade may leave fields the web already covered
+    # Code, not a model, searches the web for each field still missing.
+    for field in out.missing:
+        if used >= max_tool_calls:
+            break
+        run("search_web", {"topic": field})
+    settle(out.missing)
     return out

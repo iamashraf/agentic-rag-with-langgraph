@@ -10,7 +10,13 @@ MAX_RETRIES = 2
 
 
 def get_chat_model(settings: Settings) -> ChatOpenAI:
+    # A runaway reply would fill the context for many minutes. Other OpenAI-compatible servers
+    # (Ollama) ignore the field ChatOpenAI sends for max_tokens, so set theirs directly.
+    cap = settings.model_max_tokens
+    limit = {"extra_body": {"max_tokens": cap}} if settings.openai_base_url else {"max_tokens": cap}
     return ChatOpenAI(
+        **limit,
+        reasoning_effort=settings.reasoning_effort,
         model=settings.chat_model,
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url,

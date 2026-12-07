@@ -2,6 +2,8 @@
 
 import argparse
 import logging
+import os
+import signal
 import sys
 from functools import partial
 
@@ -13,12 +15,19 @@ from agentic_rag.kb.ingest import ingest
 from agentic_rag.kb.retrieve import search_kb
 from agentic_rag.kb.store import open_store
 from agentic_rag.llm import check_tool_calling, get_chat_model, get_embeddings
+from agentic_rag.nodes.company import check_name
 from agentic_rag.tools.web_search import WebSearch
 
 
-def run_ask(app, company: str) -> None:
-    """Print progress to stderr and the report, claim by claim, to stdout."""
-    streamed = False
+def _stage(name: str, text: str) -> None:
+    print(f"[{name}] {text}", file=sys.stderr, flush=True)
+
+
+def run_ask(app, company: str) -> bool:
+    """Print progress to stderr and the report, claim by claim, to stdout.
+    False if the report model failed."""
+    streamed, ok = False, True
+    _stage("profile", "looking up the company")
     for mode, event in app.stream({"company_name": company}, stream_mode=["updates", "custom"]):
         if mode == "custom":
             streamed = True
@@ -32,6 +41,8 @@ def run_ask(app, company: str) -> None:
                     f"competitors={found.competitors}",
                     file=sys.stderr,
                 )
+                if found.is_real:
+                    _stage("research", f"researching {1 + len(found.competitors)} companies")
             elif node == "research":
                 for name, result in update["research"].items():
                     origins = sorted({item.origin for item in result.evidence})
@@ -42,8 +53,11 @@ def run_ask(app, company: str) -> None:
                     )
             elif node == "reject":
                 print(update["final_report"])
+            elif node == "report":
+                ok = not update.get("report_errors")
     if streamed:
         print()
+    return ok
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -55,9 +69,12 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
     try:
+        if args.command == "ask":
+            check_name(args.company)  # before the slow steps
         settings = load_settings()
         store = open_store(settings.chroma_dir, get_embeddings(settings))
         # `ask` syncs too, so an interrupted load completes; unchanged files cost nothing
+        _stage("ingest", "loading documents")
         counts = ingest(settings.corpus_dir, store)
         if args.command == "ingest":
             print(counts)
@@ -66,6 +83,10 @@ def main(argv: list[str] | None = None) -> None:
             logging.warning("%d document(s) could not be loaded", counts["failed"])
         key = settings.tavily_api_key.get_secret_value()
         web = WebSearch(lambda session: TavilyClient(api_key=key, session=session))
+        # LangGraph joins its worker threads before KeyboardInterrupt surfaces, so end the
+        # process instead. Set after ingest, which writes to the store.
+        signal.signal(signal.SIGINT, lambda *_: os._exit(130))
+        _stage("check", "checking the model")
         model = get_chat_model(settings)
         check_tool_calling(model)
         app = build_graph(
@@ -75,7 +96,8 @@ def main(argv: list[str] | None = None) -> None:
             settings.max_tool_calls,
             settings.max_parallel_research,
         )
-        run_ask(app, args.company)
+        if not run_ask(app, args.company):
+            sys.exit(1)
     except ConfigError as error:
         sys.exit(str(error))
     except KeyboardInterrupt:

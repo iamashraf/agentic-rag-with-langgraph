@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     corpus_dir: Path = Path("corpus")
     chroma_dir: Path = Path("data/chroma")
+    model_max_tokens: int = Field(default=8000, ge=1)  # reasoning included
+    reasoning_effort: str | None = None  # only for reasoning models, e.g. low
     max_tool_calls: int = Field(default=5, ge=1)
     max_parallel_research: int = Field(default=4, ge=1)  # 1 for a single local model
     model_timeout_seconds: float = Field(default=120, gt=0)  # local models are slow

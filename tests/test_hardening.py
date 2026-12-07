@@ -1,5 +1,3 @@
-"""One test per bug found in review."""
-
 import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 

@@ -89,6 +89,7 @@ OPENAI_BASE_URL=http://localhost:11434/v1
 CHAT_MODEL=gpt-oss:20b
 EMBEDDING_MODEL=nomic-embed-text
 MAX_PARALLEL_RESEARCH=1
+REASONING_EFFORT=low
 TAVILY_API_KEY=your-key
 ```
 
@@ -124,6 +125,8 @@ The included documents are **synthetic**. They mention real companies, but every
 | `CHAT_MODEL` | `gpt-4o-mini` |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` |
 | `CORPUS_DIR`, `CHROMA_DIR` | `corpus`, `data/chroma` |
+| `MODEL_MAX_TOKENS` | `8000` per reply, reasoning included |
+| `REASONING_EFFORT` | unset. Use `low` for local reasoning models |
 | `MAX_TOOL_CALLS` | `5` per company |
 | `MODEL_TIMEOUT_SECONDS` | `120` |
 | `MAX_PARALLEL_RESEARCH` | `4` companies at once. Use `1` with Ollama |

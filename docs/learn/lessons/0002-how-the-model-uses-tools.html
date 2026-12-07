@@ -19,19 +19,19 @@
 </nav>
 </header>
 <h1>How the model uses tools</h1>
-<p class="lede">Win for this lesson: you can follow one tool call from the schema to the reply, including a bad one.</p>
+<p class="lede">After this lesson you can follow a tool call from its schema to its reply, including a bad call.</p>
 
-<h2>1. The model asks, code runs</h2>
+<h2>1. Code runs the tools</h2>
 <p>A <b>tool</b> is a function the model can ask the app to run. The model never runs anything itself.</p>
 <ol>
-<li>The app sends each tool's name, docstring and argument schema.</li>
+<li>The app sends each tool's name, docstring and argument schema. The schema lists the arguments and their types.</li>
 <li>The model replies with a tool name and arguments.</li>
 <li>Code validates them, runs the function and sends text back.</li>
-<li>The model reads it, then calls again or stops. For a web search it reads only a result count.</li>
+<li>The model reads that text, then calls a tool again or stops. After a web search the text is only a result count.</li>
 </ol>
 
-<h2>2. A schema is the tool's contract</h2>
-<p>Each tool is a Pydantic class. The docstring tells the model when to call it and when not to.</p>
+<h2>2. Each tool has a schema</h2>
+<p>Each tool is a class built with Pydantic, a library that checks data against declared types. The docstring tells the model when to call it and when not to.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>class search_kb(BaseModel):
     """Search the internal analyst documents about the company being researched.
 
@@ -61,10 +61,10 @@
     words = [company[:80], "" if sector == "other" else sector, WEB_TOPICS[topic]]
     return " ".join(filter(None, words))</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
-<p>The sector is one of a fixed list. The target name is your input, and competitor names come from the profile step. See <a href="../reference/trust-boundaries.html">trust boundaries</a> for what can influence them.</p>
+<p>The sector is one of a fixed list. The target name is your input, and competitor names come from the profile step, which runs before research. See <a href="../reference/trust-boundaries.html">trust boundaries</a> for what can influence them.</p>
 
 <h2>4. Check the arguments</h2>
-<p>Treat the model's arguments as untrusted input. An unknown tool, an extra field or a bad value raises <code>ToolError</code>. Errors are printed in the report, so they never repeat a name the model made up.</p>
+<p>Treat the model's arguments as untrusted input. An unknown tool, an extra field or a bad value raises <code>ToolError</code>. The report prints errors, so error messages never repeat a name the model made up.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>if name not in SCHEMAS:
     raise ToolError("unknown tool")
 try:
@@ -74,7 +74,7 @@ except ValidationError as e:
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
 
 <h2>5. Errors go back to the model</h2>
-<p>A failed call does not stop the agent. Code records the error, returns it as the tool's reply and adds no evidence.</p>
+<p>A failed call does not stop the agent. Code records the error and returns it as the tool's reply. It adds nothing to the evidence, which is the list of research items the report can cite.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>except ToolError as e:
     out.errors.append(f"{label(name)}: {e}")
     return f"Error: {e}"
@@ -84,12 +84,12 @@ except Exception as e:  # a bug or outage inside a tool; details stay out of the
     return f"Error: {error}"</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
 <p>An unexpected exception shows only its type name. Its message stays out of the prompt and the report.</p>
-<p>A web search that works returns a count, not the pages. The pages go to the evidence for the report.</p>
+<p>A successful web search returns a count to the model, not the pages. Code adds the pages to the evidence.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>return f"{len(found)} web results saved for the report."</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
 
 <h2>6. Every call gets a reply, and calls are capped</h2>
-<p>The API rejects the next request if a tool call id has no reply. So a skipped call still gets one.</p>
+<p>The model API rejects the next request if a tool call id has no reply. For this reason a skipped call still gets a reply.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code># Every tool call id needs a reply, or the next request is rejected by the API.
 for call in reply.tool_calls:
     reserve = not web_used and call["name"] != "search_web"
@@ -99,8 +99,8 @@ for call in reply.tool_calls:
         text = run(call["name"], call["args"])
     messages.append(ToolMessage(text, tool_call_id=call["id"]))</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
-<p><code>max_tool_calls</code> is 5 per company by default. One call stays reserved for the web until the web has been tried.</p>
-<p>The model can also send arguments that are not valid JSON. Those count toward the cap, so they cannot loop forever, but they never use the reserved call.</p>
+<p><code>max_tool_calls</code> is 5 per company by default. Code reserves one call for a web search until it has tried the web.</p>
+<p>The model can also send arguments that are not valid JSON. These calls count toward the cap, so the model cannot repeat them forever. They never use the reserved call.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>for bad in reply.invalid_tool_calls:
     # Counted so bad JSON cannot loop forever, but never eats the reserved web call.
     used = min(used + 1, max_tool_calls - (not web_used))
@@ -110,7 +110,7 @@ for call in reply.tool_calls:
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
 
 <h2>7. Check tool support at startup</h2>
-<p>A model that cannot call tools would only look weak. The app makes one test call and stops with a clear message.</p>
+<p>Without this check, a model that cannot call tools would only produce weaker research. The app makes one test call at startup. If the reply has no tool call, the app stops and tells you to set CHAT_MODEL.</p>
 <pre data-file="src/agentic_rag/llm.py"><code>class ping(BaseModel):
     """Reply by calling this."""
 
@@ -130,26 +130,26 @@ if not model.bind_tools([ping], tool_choice="any").invoke("Call ping.").tool_cal
 
 <div class="q" data-correct="0" data-why="extra=forbid rejects it. The model gets an error reply, and no search runs.">
 <p>The model sends search_web with an extra query field. What happens?</p>
-<button>The call is rejected and the model gets an error as the reply</button>
-<button>The extra field is dropped silently and the search still runs</button>
-<button>The extra field is added to the end of the web search query</button>
+<button>Code rejects the call and the model gets an error as the reply</button>
+<button>Code drops the extra field and the search still runs as usual</button>
+<button>Code adds the extra field to the end of the web search query</button>
 <div class="fb"></div></div>
 
 <div class="q" data-correct="1" data-why="The error goes to out.errors and back to the model. It never counts as evidence.">
 <p>A tool raises ToolError. What reaches the evidence list?</p>
 <button>One evidence item whose text is the error message itself</button>
-<button>Nothing, because the error is recorded in a separate list</button>
+<button>Nothing, because code records the error in a separate list</button>
 <button>Whatever partial results the tool had collected so far</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="2" data-why="Each tool call id needs a reply, or the API refuses the next request.">
+<div class="q" data-correct="2" data-why="Each tool call id needs a reply, or the API rejects the next request.">
 <p>Why does a skipped tool call still get a ToolMessage?</p>
-<button>So the skipped call can be run later when the cap is raised</button>
+<button>So code can run the skipped call later if you raise the cap</button>
 <button>So the grader can count it as evidence for a missing field</button>
 <button>The API rejects the next request if a call has no reply</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="1" data-why="The first lookup used one call. One more knowledge base call runs, and the last is held for the web.">
+<div class="q" data-correct="1" data-why="The first lookup used one call. One more knowledge base call runs, and code keeps the last call for the web.">
 <p>With a cap of 3, the model asks for search_kb six times. What runs?</p>
 <button>Three knowledge base searches, then the agent stops at the cap</button>
 <button>One more knowledge base search, then the reserved web search</button>
@@ -159,10 +159,10 @@ if not model.bind_tools([ping], tool_choice="any").invoke("Call ping.").tool_cal
 <p class="score" id="score"></p>
 
 <h2>Read next</h2>
-<p>Primary source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a> and <a href="../../../tests/test_research.py"><code>tests/test_research.py</code></a>. Then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>Read <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a> and <a href="../../../tests/test_research.py"><code>tests/test_research.py</code></a>, then the <a href="../reference/glossary.html">glossary</a>.</p>
 <p>Next lesson: <a href="0003-grading-and-fallback.html">grading and fallback</a>.</p>
 
-<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+<footer>If this lesson and the code disagree, trust the code and report the difference.</footer>
 </main>
 <script src="../assets/quiz.js"></script>
 </body></html>

@@ -19,12 +19,12 @@
 </nav>
 </header>
 <h1>LangGraph for this repo</h1>
-<p class="lede">The five LangGraph features this app uses, and nothing else.</p>
+<p class="lede">LangGraph is a Python library that runs a program as a graph of steps. This page covers the parts the app uses and how the app limits parallel runs. Streaming, one of those parts, returns output while the graph is still running.</p>
 
 <h2>State</h2>
-<p>A <code>TypedDict</code> that nodes share. A node returns only the keys it changes. <code>total=False</code> lets keys be absent until a node writes them.</p>
+<p>The state is a <code>TypedDict</code> that nodes share. A node is a function in the graph, and it returns only the keys it changes. <code>total=False</code> lets keys be absent until a node writes them.</p>
 <pre data-file="src/agentic_rag/state.py"><code>class AgentState(TypedDict, total=False):
-    company_name: str  # input
+    company_name: str
     profile: CompanyProfile
     # `|` merges the results of research nodes that run in parallel
     research: Annotated[dict[str, CompanyResearch], lambda a, b: a | b]
@@ -38,7 +38,7 @@ research: Annotated[dict[str, CompanyResearch], lambda a, b: a | b]</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/state.py"><code>src/agentic_rag/state.py</code></a></p>
 
 <h2>Send</h2>
-<p>A conditional edge can return a node name, or a list of <code>Send</code> objects. Each <code>Send</code> runs the node once with the input you give it, not the whole state.</p>
+<p>A conditional edge is a function that picks what runs next. It can return a node name or a list of <code>Send</code> objects. Each <code>Send</code> runs a node once with the input you give it, not the whole state.</p>
 <pre data-file="src/agentic_rag/graph.py"><code>return [
     Send("research", {"company": company, "sector": found.sector})
     for company in [found.canonical_name, *found.competitors]
@@ -52,21 +52,24 @@ graph.add_edge("research", "report")</code></pre>
 <table>
 <tr><th>Mode</th><th>You get</th></tr>
 <tr><td><code>updates</code></td><td>What each node returned, keyed by node name</td></tr>
-<tr><td><code>custom</code></td><td>Whatever a node passes to the stream writer</td></tr>
+<tr><td><code>custom</code></td><td>Whatever a node passes to the stream writer, a function that LangGraph provides</td></tr>
 </table>
 <pre data-file="src/agentic_rag/graph.py"><code>writer = get_stream_writer()
-text = write_report(model, state["profile"], state["research"], writer=writer)</code></pre>
+errors: list[str] = []
+text = write_report(
+    model, state["profile"], state["research"], writer=writer, errors=errors
+)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
 <pre data-file="src/agentic_rag/cli.py"><code>for mode, event in app.stream({"company_name": company}, stream_mode=["updates", "custom"]):</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/cli.py"><code>src/agentic_rag/cli.py</code></a></p>
 
 <h2>Concurrency limit</h2>
-<p>A semaphore caps how many research nodes run at once. The others wait for a slot. LangGraph's <code>max_concurrency</code> is not used: set to 1 it deadlocks <code>stream()</code>. Set <code>MAX_PARALLEL_RESEARCH</code> (default 4), and use 1 for a single local model.</p>
-<pre data-file="src/agentic_rag/graph.py"><code># agents beyond this wait to start, instead of queueing on the model and timing out
+<p>A semaphore is a counter that limits how many threads run a block of code at once. Here it limits the research nodes, and the others wait. The app does not use LangGraph's <code>max_concurrency</code>, because a value of 1 deadlocks <code>stream()</code>. Set <code>MAX_PARALLEL_RESEARCH</code> to change the limit from its default of 4. Use 1 for a single local model.</p>
+<pre data-file="src/agentic_rag/graph.py"><code># Not LangGraph's max_concurrency: at 1, stream() takes the only worker and no node runs.
 slots = BoundedSemaphore(max_parallel)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
-<p>Parallel nodes run in threads. Anything they share must be thread-safe, which is why <code>WebSearch</code> keeps one session per thread.</p>
+<p>Parallel nodes run in threads. Anything they share must be thread-safe, which means safe to use from several threads at once. For this reason <code>WebSearch</code> keeps one HTTP session per thread.</p>
 
-<footer>If this page does not match the code, the code wins.</footer>
+<footer>If this page and the code disagree, trust the code.</footer>
 </main>
 </body></html>

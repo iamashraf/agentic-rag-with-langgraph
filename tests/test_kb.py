@@ -8,6 +8,7 @@ from agentic_rag.contracts import ToolError
 from agentic_rag.kb.ingest import ingest
 from agentic_rag.kb.retrieve import canonical_company, search_kb
 from agentic_rag.kb.store import open_store
+from agentic_rag.nodes.claims import find_quote
 
 CORPUS = Path(__file__).parent.parent / "corpus"
 
@@ -60,7 +61,7 @@ def test_changed_and_deleted_files(kb):
     (corpus / "google.md").unlink()
     assert ingest(corpus, store) == counts(updated=1, removed=1, unchanged=4)
     apple = store.get(where={"source": "apple.md"})["documents"]
-    assert apple == ["Only\nFresh."]
+    assert apple == ["Only\n\nFresh."]
     assert store.get(where={"source": "google.md"})["ids"] == []
 
 
@@ -85,3 +86,13 @@ def test_company_match_ignores_case(tmp_path):
     store = open_store(tmp_path / "db", DeterministicFakeEmbedding(size=8))
     ingest(corpus, store)
     assert [c.source for c in search_kb(store, "Nvidia Corp", "chips")] == ["n.md"]
+
+
+def test_quote_from_a_first_sentence_has_no_heading(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "n.md").write_text("## Pricing\nAcme sells every chip at cost. More follows.\n")
+    store = open_store(tmp_path / "db", DeterministicFakeEmbedding(size=8))
+    ingest(corpus, store)
+    chunk = store.get()["documents"][0]
+    assert find_quote("sells every chip at cost", chunk) == "Acme sells every chip at cost."

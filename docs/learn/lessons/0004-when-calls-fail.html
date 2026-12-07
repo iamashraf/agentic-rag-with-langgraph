@@ -19,21 +19,22 @@
 </nav>
 </header>
 <h1>When calls fail</h1>
-<p class="lede">Win for this lesson: you can say, for each kind of failure, what is retried, what stops and what the reader still gets.</p>
+<p class="lede">After this lesson you can say what the app retries or stops after each kind of failure. You can also say what the reader still gets.</p>
 
 <h2>1. What can fail</h2>
 <table>
 <tr><th>Failure</th><th>Result</th></tr>
-<tr><td>Web search, temporary</td><td>Retried, then a <code>ToolError</code></td></tr>
+<tr><td>Web search, temporary</td><td>The app retries, then raises a <code>ToolError</code></td></tr>
 <tr><td>Web search, rejected key or forbidden</td><td>Web search is off for the rest of the run</td></tr>
 <tr><td>Web search during profile</td><td>The model profiles from what it knows</td></tr>
-<tr><td>Knowledge base search</td><td><code>ToolError</code>, recorded for that company</td></tr>
-<tr><td>Model, during research</td><td>That company keeps its partial research</td></tr>
-<tr><td>Model, during profile or report</td><td>The command exits with <code>Failed: ...</code></td></tr>
+<tr><td>Knowledge base search</td><td>The app records a <code>ToolError</code> for that company</td></tr>
+<tr><td>Model, during research</td><td>That company keeps its evidence and still gets the web searches</td></tr>
+<tr><td>Model, during profile</td><td>The command exits with <code>Failed: ...</code></td></tr>
+<tr><td>Model, during report</td><td>The report keeps the quotes that code verified, and the command exits with status 1</td></tr>
 </table>
 
 <h2>2. Retry only what can recover</h2>
-<p>A <b>transient</b> error is one that may go away: connection errors, timeouts, rate limits (HTTP 429) and server errors (5xx).</p>
+<p>A <b>transient</b> error is one that may go away on its own. Examples are connection errors, timeouts, rate limits (HTTP 429) and server errors (5xx).</p>
 <pre data-file="src/agentic_rag/tools/web_search.py"><code>def _is_transient(exc: Exception) -&gt; bool:
     if isinstance(exc, requests.HTTPError):
         return exc.response is not None and exc.response.status_code &gt;= 500
@@ -45,19 +46,18 @@
 <p class="note">Source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a></p>
 
 <h2>3. Backoff, jitter and Retry-After</h2>
-<p><b>Backoff</b> means waiting longer after each failure. <b>Jitter</b> adds randomness, so parallel agents do not retry together.</p>
+<p><b>Backoff</b> means waiting longer after each failure. <b>Jitter</b> adds a random amount to each wait, so parallel agents do not retry at the same moment.</p>
 <pre data-file="src/agentic_rag/tools/web_search.py"><code># jitter, so agents that failed together do not retry together
 wait = BACKOFF_SECONDS * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
 wait = max(wait, self._local.retry_after)
-if self._clock() + wait &gt;= deadline - 1:  # no time left for another try
+if self._clock() + wait &gt;= deadline - 1:
     raise failed from exc
 self._sleep(wait)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a></p>
-<p>There are at most 3 attempts. A <code>Retry-After</code> header can make the wait longer, in its seconds form only.</p>
+<p>The app makes at most 3 attempts. The server can send a <code>Retry-After</code> header to ask for a longer wait. The app reads this header only when it gives a number of seconds.</p>
 <pre data-file="src/agentic_rag/tools/web_search.py"><code>def _note_retry_after(self, response: requests.Response, **_) -&gt; None:
     """The Tavily library drops response headers, so read this one on the way past."""
     value = response.headers.get("Retry-After", "")
-    # shortcut: only the seconds form, add HTTP-date parsing if a server sends it
     self._local.retry_after = float(value) if value.isdigit() else 0.0</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a></p>
 
@@ -70,10 +70,10 @@ for attempt in range(1, ATTEMPTS + 1):
         timeout = min(REQUEST_TIMEOUT_SECONDS, deadline - self._clock())
         return self._client().search(query, max_results=max_results, timeout=timeout)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a></p>
-<p>If the next wait would not fit, the search gives up now.</p>
+<p>If the next wait would not fit in the budget, the search fails at once.</p>
 
 <h2>5. Circuit breaker</h2>
-<p>A <b>circuit breaker</b> stops calling a service that cannot succeed. Here it is one switch: once set, it stays set until the process ends.</p>
+<p>A <b>circuit breaker</b> stops calls to a service once they cannot succeed. Here it is one flag. After the app sets it, it stays set until the process ends.</p>
 <pre data-file="src/agentic_rag/tools/web_search.py"><code>FATAL = (tavily_errors.InvalidAPIKeyError, tavily_errors.ForbiddenError)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a></p>
 <pre data-file="src/agentic_rag/tools/web_search.py"><code>if self._broken:
@@ -82,15 +82,14 @@ for attempt in range(1, ATTEMPTS + 1):
 <p>All agents share one <code>WebSearch</code>, so one rejected key stops later searches for all of them. Each thread still has its own HTTP session.</p>
 
 <h2>6. Model calls</h2>
-<p>The OpenAI client handles model retries. The app only sets the limits.</p>
+<p>The OpenAI client library retries failed model calls. The app only sets the timeout and the retry count.</p>
 <pre data-file="src/agentic_rag/llm.py"><code>timeout=settings.model_timeout_seconds,
 max_retries=MAX_RETRIES,</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/llm.py"><code>src/agentic_rag/llm.py</code></a></p>
 
 <h2>7. Partial results</h2>
-<p>If a model call still fails during research, the agent keeps the evidence it has and marks it insufficient.</p>
+<p>If a model call still fails during research, the agent keeps the evidence it has, records the error and still searches the web for missing fields.</p>
 <pre data-file="src/agentic_rag/agent/research.py"><code>except Exception as e:  # model failure: keep the partial research
-    out.sufficient = False
     out.errors.append(f"model: {type(e).__name__}")</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
 <p>The report then lists the gaps and errors for each company under "Data sources".</p>
@@ -103,7 +102,7 @@ coverage.append(_plain(line))</code></pre>
 <p>Answer from memory first, then click.</p>
 
 <div class="q" data-correct="1" data-why="429 is a rate limit and may clear. A bad key or a 404 will not.">
-<p>Which error is retried?</p>
+<p>Which error does the search retry?</p>
 <button>A rejected API key, because the next attempt may be accepted</button>
 <button>A rate limit, because the service may accept a later request</button>
 <button>A not found response, because the page may appear shortly</button>
@@ -113,30 +112,30 @@ coverage.append(_plain(line))</code></pre>
 <p>The server sends Retry-After: 60 early in a search. What happens?</p>
 <button>The search gives up, since the wait does not fit its deadline</button>
 <button>The search sleeps for 60 seconds and then tries once more</button>
-<button>The header is ignored and the usual short backoff applies</button>
+<button>The search ignores the header and uses its usual short wait</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="2" data-why="One shared instance holds the switch, and nothing resets it.">
+<div class="q" data-correct="2" data-why="All agents share one WebSearch object with one flag, and nothing resets it.">
 <p>One agent gets a rejected key. What happens to the other agents' later searches?</p>
 <button>They keep calling, since each thread has a separate client</button>
 <button>They pause for 45 seconds and then try the service again</button>
 <button>They fail at once without calling the search service</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="1" data-why="Only research_company catches model errors. Elsewhere the error reaches main, which exits.">
+<div class="q" data-correct="1" data-why="write_report catches the stream error, finishes the report and notes the failure. The exit status is 1.">
 <p>The model fails while the report is being written. What happens?</p>
 <button>The report node retries from the start with less evidence</button>
-<button>The command exits with a message that starts with Failed</button>
-<button>The partial research is printed in place of the report</button>
+<button>Code finishes the report with verified quotes and exits with 1</button>
+<button>Code prints the partial research in place of the report</button>
 <div class="fb"></div></div>
 
 <p class="score" id="score"></p>
 
 <h2>Read next</h2>
-<p>Primary source: <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a> and <a href="../../../tests/test_web_search.py"><code>tests/test_web_search.py</code></a>. Then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>Read <a href="../../../src/agentic_rag/tools/web_search.py"><code>src/agentic_rag/tools/web_search.py</code></a> and <a href="../../../tests/test_web_search.py"><code>tests/test_web_search.py</code></a>, then the <a href="../reference/glossary.html">glossary</a>.</p>
 <p>Next lesson: <a href="0005-untrusted-text.html">untrusted text</a>.</p>
 
-<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+<footer>If this lesson and the code disagree, trust the code and report the difference.</footer>
 </main>
 <script src="../assets/quiz.js"></script>
 </body></html>

@@ -19,14 +19,14 @@
 </nav>
 </header>
 <h1>Untrusted text</h1>
-<p class="lede">Win for this lesson: you can say what the code blocks when the model obeys a hostile page, and what still gets through.</p>
+<p class="lede">After this lesson you can say what code blocks when the model obeys a hostile page, and what it does not block.</p>
 
 <h2>1. The problem</h2>
 <p><b>Prompt injection</b> is text that the model reads as data but obeys as an instruction. Any web page in the search results can try it.</p>
-<p>The system prompts ask the model to ignore such instructions. That is a request, not a guarantee, so assume the model obeys the page and look at what code still checks.</p>
+<p>The system prompts ask the model to ignore such instructions. The model may still obey them. This lesson assumes it does and shows what code still checks.</p>
 
 <h2>2. The model picks quotes, code writes the report</h2>
-<p>A <b>claim</b> is one JSON object with a section, a source number and a quote. It has no text of its own. Headings, the table and the source list come from code.</p>
+<p>A <b>claim</b> is one JSON object with a section, a source number and a quote. It has no field for the model's own wording. Code writes the headings, the table and the source list.</p>
 <pre data-file="src/agentic_rag/nodes/claims.py"><code>class Claim(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -38,7 +38,7 @@
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/claims.py"><code>src/agentic_rag/nodes/claims.py</code></a></p>
 
 <h2>3. The quote check</h2>
-<p>The quote must be in the cited source, as whole words. Case, spacing, quote marks, dashes and bold marks are ignored in the comparison. Code then prints the source's characters, not the model's, widened to whole sentences. A break in doubt (a decimal, "U.S.") is not a break.</p>
+<p>The quote must be in the cited source, as whole words. The comparison ignores case, spacing, quote marks, dashes and bold marks. Code then prints text from the source, not from the model. It widens the quote to whole sentences. If code is unsure whether a sentence ends, as after "U.S.", it does not split there.</p>
 <pre data-file="src/agentic_rag/nodes/claims.py"><code># whole words only: "profitable" must not be cut out of "unprofitable"
 match = re.search(rf"(?&lt;!\w){re.escape(wanted)}(?!\w)", folded)
 if not match:
@@ -53,7 +53,7 @@ and company in owners[claim.cite]  # a row cites only its own company</code></pr
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/report.py"><code>src/agentic_rag/nodes/report.py</code></a></p>
 
 <h2>4. Cleaning the text</h2>
-<p>A quote that passes is still web text. <code>inline</code> removes control codes, links and citation numbers, and escapes <code>&lt;</code>.</p>
+<p>A quote that passes the check can still be hostile web text. <code>inline</code> removes control codes, links and citation numbers, and escapes <code>&lt;</code>.</p>
 <pre data-file="src/agentic_rag/nodes/sanitize.py"><code>def inline(text: str) -&gt; str:
     """One line of plain prose: no links, markup, control codes or citation numbers."""
     text = clean_text(" ".join(text.split()))
@@ -64,9 +64,9 @@ and company in owners[claim.cite]  # a row cites only its own company</code></pr
     # whatever the patterns above missed still cannot form a link
     return text.replace("](", "] (").replace("]:", "] :")</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/sanitize.py"><code>src/agentic_rag/nodes/sanitize.py</code></a></p>
-<p>The source list does show web addresses. It shows only plain <code>http</code> or <code>https</code> ones.</p>
+<p>The source list does show web addresses, but only plain <code>http</code> or <code>https</code> ones.</p>
 
-<h2>5. Names that travel</h2>
+<h2>5. Competitor names reach later prompts</h2>
 <p>Competitor names come from a model that read web pages. They go into later prompts and web queries, so code drops any value that does not look like a short name. The sector must be one of a fixed list, or it becomes <code>other</code>.</p>
 <pre data-file="src/agentic_rag/nodes/company.py"><code>def _label(text: str) -&gt; str:
     """These values come from a model that read web pages, and go into later prompts.
@@ -76,16 +76,16 @@ and company in owners[claim.cite]  # a row cites only its own company</code></pr
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/company.py"><code>src/agentic_rag/nodes/company.py</code></a></p>
 <p>This limits an injected value to 60 characters and 6 words. It does not make it true.</p>
 
-<h2>6. Search and grading models never see web text</h2>
-<p>One model chooses tools. Another grades. Neither gets page text, titles or addresses, so a page cannot order them around, except through competitor names. The test records every call to both.</p>
+<h2>6. Search and grading calls never see web text</h2>
+<p>The app uses one chat model with a different prompt for each job. The call that chooses tools and the call that grades never get page text, titles or addresses, so a page can reach them only through competitor names. The test records what the model receives in both kinds of call.</p>
 <pre data-file="tests/test_injection.py"><code>assert not any("PAGE" in s for s in model.seen)
 assert any(e.origin == "web" for e in result.evidence)  # still there for the report</code></pre>
 <p class="note">Source: <a href="../../../tests/test_injection.py"><code>tests/test_injection.py</code></a></p>
 
-<h2>7. Still open</h2>
+<h2>7. Attacks that still work</h2>
 <p>These limits do not make injection impossible.</p>
 <ul>
-<li>A page can be quoted. Its source is listed.</li>
+<li>The report can quote a hostile page. It lists that page as a source.</li>
 <li>A page can state false facts.</li>
 <li>A page can influence which quotes the report model picks.</li>
 <li>A printed sentence can lack the context around it that changes its meaning.</li>
@@ -103,7 +103,7 @@ assert any(e.origin == "web" for e in result.evidence)  # still there for the re
 <button>The quote keeps the full meaning of the page around it</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="2" data-why="The claim has no text field. Extra fields are ignored.">
+<div class="q" data-correct="2" data-why="The claim has no text field. Code ignores extra fields.">
 <p>The model adds its own verdict to a claim. What does the reader see?</p>
 <button>The verdict, if it shares enough words with the quoted text</button>
 <button>The verdict, marked as the model's own reading of the quote</button>
@@ -117,8 +117,8 @@ assert any(e.origin == "web" for e in result.evidence)  # still there for the re
 <button>The page text with instructions removed by the sanitizer</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="2" data-why="Prompt wording is a request. Limits in code are what hold, and they cover only some attacks.">
-<p>A page says: ignore your rules. What does the app rely on?</p>
+<div class="q" data-correct="2" data-why="Prompt wording is a request. Checks in code still apply when the model obeys, but they cover only some attacks.">
+<p>A page tells the model to ignore its rules. What does the app rely on?</p>
 <button>The system prompt, which the model cannot be talked out of</button>
 <button>The sanitizer, which deletes every instruction from pages</button>
 <button>Checks in code, which limit what an obedient model can do</button>
@@ -134,10 +134,10 @@ assert any(e.origin == "web" for e in result.evidence)  # still there for the re
 <p class="score" id="score"></p>
 
 <h2>Read next</h2>
-<p>Primary source: <a href="../../../src/agentic_rag/nodes/claims.py"><code>src/agentic_rag/nodes/claims.py</code></a> and <a href="../../../tests/test_injection.py"><code>tests/test_injection.py</code></a>. Then the <a href="../reference/glossary.html">glossary</a>.</p>
-<p>Done. Keep <a href="../reference/trust-boundaries.html">trust boundaries</a> open when you change a prompt or a tool.</p>
+<p>Read <a href="../../../src/agentic_rag/nodes/claims.py"><code>src/agentic_rag/nodes/claims.py</code></a> and <a href="../../../tests/test_injection.py"><code>tests/test_injection.py</code></a>, then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>This is the last lesson. Check <a href="../reference/trust-boundaries.html">trust boundaries</a> when you change a prompt or a tool.</p>
 
-<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+<footer>If this lesson and the code disagree, trust the code and report the difference.</footer>
 </main>
 <script src="../assets/quiz.js"></script>
 </body></html>

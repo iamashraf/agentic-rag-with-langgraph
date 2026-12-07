@@ -43,7 +43,9 @@ def write_report(
     profile: CompanyProfile,
     research: dict[str, CompanyResearch],
     writer: Callable[[str], None] | None = None,
+    errors: list[str] | None = None,
 ) -> str:
+    """A report model failure ends the claims, not the report; its type goes into `errors`."""
     target = profile.canonical_name
     sources: dict[str, int] = {}  # citation -> [n]
     blocks, coverage = [], []
@@ -53,7 +55,6 @@ def write_report(
     for company in [target, *profile.competitors]:
         found = research.get(company) or CompanyResearch(company=company)
         lines = []
-        # shortcut: equal split per item, rank by relevance if items get too short to be useful
         share = COMPANY_CHARS // max(len(found.evidence), 1)
         for item in found.evidence:
             n = sources.setdefault(item.citation, len(sources) + 1)
@@ -90,9 +91,18 @@ def write_report(
     dropped = 0
     by_name = {company.casefold(): company for company in profile.competitors}
 
+    def tokens():
+        try:
+            for chunk in model.stream([("system", SYSTEM), ("human", prompt)]):
+                yield str(chunk.text)
+        except Exception as error:
+            failed = type(error).__name__
+            coverage.append(f"- report model failed ({failed})")
+            if errors is not None:
+                errors.append(failed)
+
     emit("## Executive summary\n\n")
-    tokens = (str(chunk.text) for chunk in model.stream([("system", SYSTEM), ("human", prompt)]))
-    for claim in parse_claims(tokens):
+    for claim in parse_claims(tokens()):
         section = claim.section.casefold() if claim else ""
         company = by_name.get(claim.company.casefold()) if claim else None
         passages = texts.get(claim.cite, []) if claim else []
@@ -123,6 +133,7 @@ def write_report(
         else:
             dropped += 1
 
+    quoted = len(parts) > 1 or cells
     emit("\n## Comparison\n\n")
     if profile.competitors:
         emit("| Company | " + " | ".join(f.title() for f in FIELDS) + " |\n")
@@ -136,6 +147,11 @@ def write_report(
     else:
         emit("No competitors were identified.\n")
 
+    failed = any(line.startswith("- report model failed") for line in coverage)
+    if texts and not quoted and not failed:
+        coverage.append("- report model returned no usable quotes")
+        if errors is not None:
+            errors.append("no usable quotes")
     if dropped:
         coverage.append(f"- {dropped} statement(s) removed: not verifiable against their source")
     listed = [f"{n}. {_source(citation)}" for citation, n in sources.items()]

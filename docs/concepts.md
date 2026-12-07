@@ -76,7 +76,7 @@ The model decides which tool to call. Code decides what it may never do:
 - The knowledge base is searched first.
 - The model cannot change which company it is researching.
 - Each missing field gets a web search, while calls remain.
-- Tool calls are capped, and one is reserved for the web. With `MAX_TOOL_CALLS=1`, or after a model or grader error, the web may not be tried.
+- Tool calls are capped, and one is reserved for the web. A model or grader error does not skip the web searches. With `MAX_TOOL_CALLS=1`, the web is not tried.
 
 ## Resilient web calls
 

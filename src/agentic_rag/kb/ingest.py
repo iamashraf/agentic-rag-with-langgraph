@@ -46,7 +46,8 @@ def _chunks(path: Path, digest: str) -> list[Document]:
         out.append(
             Document(
                 id=f"{path.name}::{i}",
-                page_content=f"{section}\n{doc.page_content}".strip(),
+                # the blank line ends a sentence, so a quote does not carry the heading
+                page_content=f"{section}\n\n{doc.page_content}".strip(),
                 metadata={
                     "company": company,
                     "company_key": company.casefold(),  # match regardless of case
@@ -78,7 +79,7 @@ def ingest(corpus_dir: Path, store: Chroma) -> dict[str, int]:
         old = existing.pop(path.name, [])
         try:
             # bump the prefix when chunking changes, so stored files are re-read
-            digest = hashlib.sha256(b"v2" + path.read_bytes()).hexdigest()
+            digest = hashlib.sha256(b"v3" + path.read_bytes()).hexdigest()
             # all() so a half-written update is redone
             if old and all(h == digest for _, h in old):
                 counts["unchanged"] += 1
