@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lesson 2: How the model uses tools</title>
+<link rel="stylesheet" href="../assets/style.css"></head>
+<body><main>
+<header class="course">
+<p class="kicker">agentic-rag-with-langgraph, lesson 2 of 5</p>
+<nav aria-label="Lessons">
+<ul>
+<li><a href="0001-how-one-question-becomes-a-report.html">1. One question, one report</a></li>
+<li><a href="0002-how-the-model-uses-tools.html" aria-current="page">2. How the model uses tools</a></li>
+<li><a href="0003-grading-and-fallback.html">3. Grading and fallback</a></li>
+<li><a href="0004-when-calls-fail.html">4. When calls fail</a></li>
+<li><a href="0005-untrusted-text.html">5. Untrusted text</a></li>
+<li><a href="../reference/langgraph-for-this-repo.html">LangGraph for this repo</a></li>
+<li><a href="../reference/trust-boundaries.html">Trust boundaries</a></li>
+<li><a href="../reference/glossary.html">Glossary</a></li>
+</ul>
+</nav>
+</header>
+<h1>How the model uses tools</h1>
+<p class="lede">Win for this lesson: you can follow one tool call from the schema to the reply, including a bad one.</p>
+
+<h2>1. The model asks, code runs</h2>
+<p>A <b>tool</b> is a function the model can ask the app to run. The model never runs anything itself.</p>
+<ol>
+<li>The app sends each tool's name, docstring and argument schema.</li>
+<li>The model replies with a tool name and arguments.</li>
+<li>Code validates them, runs the function and sends text back.</li>
+<li>The model reads it, then calls again or stops.</li>
+</ol>
+
+<h2>2. A schema is the tool's contract</h2>
+<p>Each tool is a Pydantic class. The docstring tells the model when to call it and when not to.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>class search_kb(BaseModel):
+    """Search the internal analyst documents about the company being researched.
+
+    Try this first and refine the query if results are partial. Do not call it for recent
+    news, or again after it has returned no results: the documents may not cover this company.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=200, description="What to look for, e.g. 'pricing'")</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>class search_web(BaseModel):
+    """Search the public web about the company being researched, on one topic.
+
+    Use it only for what the internal documents lack, or for recent facts. Do not call it
+    for something search_kb already answered, or twice with the same topic.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    topic: Literal[tuple(WEB_TOPICS)] = Field(description="One word from the allowed list, not a sentence")</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>tools_model = model.bind_tools([search_kb, search_web])</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+
+<h2>3. The model picks a topic, code writes the query</h2>
+<p><code>search_web</code> takes one word from a fixed list, not a free query. Code builds the query from the company, the sector and that topic.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>def web_query(company: str, sector: str, topic: str) -&gt; str:
+    return f"{company[:80]} {sector[:60]} {WEB_TOPICS[topic]}"</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<p>The company and sector come from the profile step. See <a href="../reference/trust-boundaries.html">trust boundaries</a> for what can influence them.</p>
+
+<h2>4. Check the arguments</h2>
+<p>Treat the model's arguments as untrusted input. An unknown tool, an extra field or a bad value raises <code>ToolError</code>.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>if name not in SCHEMAS:
+    raise ToolError(f"unknown tool {name!r}")
+try:
+    valid = SCHEMAS[name].model_validate(args)
+except ValidationError as e:
+    bad = ", ".join(str(err["loc"][0]) for err in e.errors() if err["loc"])
+    if name == "search_web":  # tell the model how to recover
+        bad += f" (must be exactly one of: {', '.join(WEB_TOPICS)})"
+    raise ToolError(f"invalid arguments: {bad}") from None</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+
+<h2>5. Errors go back to the model</h2>
+<p>A failed call does not stop the agent. Code records the error, returns it as the tool's reply and adds no evidence.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>except ToolError as e:
+    out.errors.append(f"{name}: {e}")
+    return f"Error: {e}"
+except Exception as e:  # a bug or outage inside a tool; details stay out of the output
+    error = f"unexpected failure ({type(e).__name__})"
+    out.errors.append(f"{name}: {error}")
+    return f"Error: {error}"</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<p>An unexpected exception shows only its type name. Its message stays out of the prompt and the report.</p>
+
+<h2>6. Every call gets a reply, and calls are capped</h2>
+<p>The API rejects the next request if a tool call id has no reply. So a skipped call still gets one.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code># Every tool call id needs a reply, or the next request is rejected by the API.
+for call in reply.tool_calls:
+    reserve = not web_used and call["name"] != "search_web"
+    if used &gt;= max_tool_calls - reserve:
+        text = "Skipped: tool call limit reached."
+    else:
+        text = run(call["name"], call["args"])
+    messages.append(ToolMessage(text, tool_call_id=call["id"]))</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<p><code>max_tool_calls</code> is 5 per company by default. One call stays reserved for the web until the web has been tried.</p>
+<p>The model can also send arguments that are not valid JSON. Those count toward the cap, so they cannot loop forever, but they never use the reserved call.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>for bad in reply.invalid_tool_calls:
+    # Counted so bad JSON cannot loop forever, but never eats the reserved web call.
+    used = min(used + 1, max_tool_calls - (not web_used))
+    error = f"{bad['name']}: invalid arguments"
+    out.errors.append(error)
+    messages.append(ToolMessage(f"Error: {error}", tool_call_id=bad["id"]))</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+
+<h2>7. Check tool support at startup</h2>
+<p>A model that cannot call tools would only look weak. The app makes one test call and stops with a clear message.</p>
+<pre data-file="src/agentic_rag/llm.py"><code>class ping(BaseModel):
+    """Reply by calling this."""
+
+if not model.bind_tools([ping], tool_choice="any").invoke("Call ping.").tool_calls:
+    raise ConfigError(f"Model {model.model_name!r} cannot call tools. Set CHAT_MODEL.")</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/llm.py"><code>src/agentic_rag/llm.py</code></a></p>
+
+<h2>8. Check yourself</h2>
+<p>Answer from memory first, then click.</p>
+
+<div class="q" data-correct="2" data-why="The model only names a tool and its arguments. The run function in research.py executes it.">
+<p>Who runs the search?</p>
+<button>The model, inside the provider, using the schema it was sent</button>
+<button>LangGraph, which reads the tool name and calls it directly</button>
+<button>Code in the app, after it validates the name and arguments</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="0" data-why="extra=forbid rejects it. The model gets an error reply, and no search runs.">
+<p>The model sends search_web with an extra query field. What happens?</p>
+<button>The call is rejected and the model is told which field is wrong</button>
+<button>The extra field is dropped silently and the search still runs</button>
+<button>The extra field is added to the end of the web search query</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="1" data-why="The error goes to out.errors and back to the model. It never counts as evidence.">
+<p>A tool raises ToolError. What reaches the evidence list?</p>
+<button>One evidence item whose text is the error message itself</button>
+<button>Nothing, because the error is recorded in a separate list</button>
+<button>Whatever partial results the tool had collected so far</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="2" data-why="Each tool call id needs a reply, or the API refuses the next request.">
+<p>Why does a skipped tool call still get a ToolMessage?</p>
+<button>So the skipped call can be run later when the cap is raised</button>
+<button>So the grader can count it as evidence for a missing field</button>
+<button>The API rejects the next request if a call has no reply</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="1" data-why="The first lookup used one call. One more knowledge base call runs, and the last is held for the web.">
+<p>With a cap of 3, the model asks for search_kb six times. What runs?</p>
+<button>Three knowledge base searches, then the agent stops at the cap</button>
+<button>One more knowledge base search, then the reserved web search</button>
+<button>All six searches, because the cap applies per model reply</button>
+<div class="fb"></div></div>
+
+<p class="score" id="score"></p>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a> and <a href="../../../tests/test_research.py"><code>tests/test_research.py</code></a>. Then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>Next lesson: <a href="0003-grading-and-fallback.html">grading and fallback</a>.</p>
+
+<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+</main>
+<script src="../assets/quiz.js"></script>
+</body></html>

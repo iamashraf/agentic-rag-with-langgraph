@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LangGraph for this repo</title>
+<link rel="stylesheet" href="../assets/style.css"></head>
+<body><main>
+<header class="course">
+<p class="kicker">agentic-rag-with-langgraph, reference</p>
+<nav aria-label="Lessons">
+<ul>
+<li><a href="../lessons/0001-how-one-question-becomes-a-report.html">1. One question, one report</a></li>
+<li><a href="../lessons/0002-how-the-model-uses-tools.html">2. How the model uses tools</a></li>
+<li><a href="../lessons/0003-grading-and-fallback.html">3. Grading and fallback</a></li>
+<li><a href="../lessons/0004-when-calls-fail.html">4. When calls fail</a></li>
+<li><a href="../lessons/0005-untrusted-text.html">5. Untrusted text</a></li>
+<li><a href="langgraph-for-this-repo.html" aria-current="page">LangGraph for this repo</a></li>
+<li><a href="trust-boundaries.html">Trust boundaries</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+</ul>
+</nav>
+</header>
+<h1>LangGraph for this repo</h1>
+<p class="lede">The five LangGraph features this app uses, and nothing else.</p>
+
+<h2>State</h2>
+<p>A <code>TypedDict</code> that nodes share. A node returns only the keys it changes. <code>total=False</code> lets keys be absent until a node writes them.</p>
+<pre data-file="src/agentic_rag/state.py"><code>class AgentState(TypedDict, total=False):
+    company_name: str  # input
+    profile: CompanyProfile
+    # `|` merges the results of research nodes that run in parallel
+    research: Annotated[dict[str, CompanyResearch], lambda a, b: a | b]
+    final_report: str</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/state.py"><code>src/agentic_rag/state.py</code></a></p>
+
+<h2>Reducer</h2>
+<p>A <b>reducer</b> says how to combine a new value with the old one. Research nodes run in parallel and each writes <code>research</code>, so <code>|</code> merges their dictionaries.</p>
+<pre data-file="src/agentic_rag/state.py"><code># `|` merges the results of research nodes that run in parallel
+research: Annotated[dict[str, CompanyResearch], lambda a, b: a | b]</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/state.py"><code>src/agentic_rag/state.py</code></a></p>
+
+<h2>Send</h2>
+<p>A conditional edge can return a node name, or a list of <code>Send</code> objects. Each <code>Send</code> runs the node once with the input you give it, not the whole state.</p>
+<pre data-file="src/agentic_rag/graph.py"><code>return [
+    Send("research", {"company": company, "sector": found.sector})
+    for company in [found.canonical_name, *found.competitors]
+]</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
+<pre data-file="src/agentic_rag/graph.py"><code>graph.add_conditional_edges("profile", fan_out, ["research", "reject"])
+graph.add_edge("research", "report")</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
+
+<h2>Streaming</h2>
+<table>
+<tr><th>Mode</th><th>You get</th></tr>
+<tr><td><code>updates</code></td><td>What each node returned, keyed by node name</td></tr>
+<tr><td><code>custom</code></td><td>Whatever a node passes to the stream writer</td></tr>
+</table>
+<pre data-file="src/agentic_rag/graph.py"><code>writer = get_stream_writer()
+text = write_report(model, state["profile"], state["research"], writer=writer)</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
+<pre data-file="src/agentic_rag/cli.py"><code>for mode, event in app.stream({"company_name": company}, stream_mode=["updates", "custom"]):</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/cli.py"><code>src/agentic_rag/cli.py</code></a></p>
+
+<h2>Concurrency limit</h2>
+<p><code>max_concurrency</code> caps how many research nodes run at once. The others wait to start. Set <code>MAX_PARALLEL_RESEARCH</code> (default 4), and use 1 for a single local model.</p>
+<pre data-file="src/agentic_rag/graph.py"><code># agents beyond this wait to start, instead of queueing on the model and timing out
+return graph.compile().with_config({"max_concurrency": max_parallel})</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
+<p>Parallel nodes run in threads. Anything they share must be thread-safe, which is why <code>WebSearch</code> keeps one session per thread.</p>
+
+<footer>If this page does not match the code, the code wins.</footer>
+</main>
+</body></html>

@@ -1,0 +1,13 @@
+__pycache__/
+*.py[oc]
+dist/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+.venv
+
+# Secrets
+.env
+.env.*
+!.env.example
+data/

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lesson 3: Grading and fallback</title>
+<link rel="stylesheet" href="../assets/style.css"></head>
+<body><main>
+<header class="course">
+<p class="kicker">agentic-rag-with-langgraph, lesson 3 of 5</p>
+<nav aria-label="Lessons">
+<ul>
+<li><a href="0001-how-one-question-becomes-a-report.html">1. One question, one report</a></li>
+<li><a href="0002-how-the-model-uses-tools.html">2. How the model uses tools</a></li>
+<li><a href="0003-grading-and-fallback.html" aria-current="page">3. Grading and fallback</a></li>
+<li><a href="0004-when-calls-fail.html">4. When calls fail</a></li>
+<li><a href="0005-untrusted-text.html">5. Untrusted text</a></li>
+<li><a href="../reference/langgraph-for-this-repo.html">LangGraph for this repo</a></li>
+<li><a href="../reference/trust-boundaries.html">Trust boundaries</a></li>
+<li><a href="../reference/glossary.html">Glossary</a></li>
+</ul>
+</nav>
+</header>
+<h1>Grading and fallback</h1>
+<p class="lede">Win for this lesson: you can predict when the agent stops, searches again or falls back to the web.</p>
+
+<h2>1. The path</h2>
+<figure class="diagram"><pre>search knowledge base --&gt; grade -- enough --&gt; done
+                            |
+                         not enough
+                            v
+        model picks tools --&gt; run them --&gt; grade again (loop)
+                            |
+        loop ends, still not enough, web not tried
+                            v
+                   one web search --&gt; grade</pre></figure>
+<p>The <b>knowledge base</b> is your own documents in the vector store. <b>Grading</b> means asking a model which report fields the evidence cannot answer.</p>
+
+<h2>2. Knowledge base first</h2>
+<p>Code makes the first search itself. The model does not get to skip it.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>query = f"{company} {sector} {' '.join(FIELDS)}"
+first = run("search_kb", {"query": query})
+regrade()
+if out.sufficient:
+    return out</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<p>If the documents are enough, no tool loop and no web search run for this company.</p>
+
+<h2>3. Only this company's text</h2>
+<p>A similarity search returns something even when nothing is relevant. So the search filters on company metadata, and on the name inside documents about several companies.</p>
+<pre data-file="src/agentic_rag/kb/retrieve.py"><code>scored = store.similarity_search_with_score(
+    query, k=k, filter={"company_key": name.casefold()}
+) + store.similarity_search_with_score(
+    query,
+    k=k,
+    filter={"company_key": "multiple"},
+    where_document={"$regex": mentions(name)},</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/kb/retrieve.py"><code>src/agentic_rag/kb/retrieve.py</code></a></p>
+
+<h2>4. The evidence check</h2>
+<p>The four fields are strategy, tactics, strengths and weaknesses. With no evidence, code answers "insufficient" without calling the model.</p>
+<pre data-file="src/agentic_rag/agent/grade.py"><code>if not evidence:
+    return False, list(FIELDS)</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/grade.py"><code>src/agentic_rag/agent/grade.py</code></a></p>
+<p>Otherwise the model fills a <code>Grade</code> schema. Code treats "sufficient" with missing fields as not sufficient.</p>
+<pre data-file="src/agentic_rag/agent/grade.py"><code>sufficient = result.sufficient and not result.missing
+return sufficient, [] if sufficient else list(result.missing) or list(FIELDS)</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/grade.py"><code>src/agentic_rag/agent/grade.py</code></a></p>
+<p>The grade is a model's judgment. A web page can try to talk it into passing (lesson 5).</p>
+
+<h2>5. The loop</h2>
+<p>The model sees what is still missing and picks the next search. The loop ends when the grade passes, the budget runs out or the model asks for no tool.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>while not out.sufficient:
+    # One call stays reserved for the web until the web has been tried.
+    if used &gt;= max_tool_calls - (not web_used):
+        break</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<pre data-file="src/agentic_rag/agent/research.py"><code>if not reply.tool_calls and not reply.invalid_tool_calls:
+    break</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+
+<h2>6. Web before giving up</h2>
+<p>If the loop ends without enough evidence and the web was never tried, code searches it once.</p>
+<pre data-file="src/agentic_rag/agent/research.py"><code># With max_tool_calls == 1 the KB lookup spends the whole budget: no web fallback.
+if not out.sufficient and not web_used and used &lt; max_tool_calls:
+    topic = next((m for m in out.missing if m in WEB_TOPICS), "strategy")
+    run("search_web", {"topic": topic})
+    regrade()</code></pre>
+<p class="note">Source: <a href="../../../src/agentic_rag/agent/research.py"><code>src/agentic_rag/agent/research.py</code></a></p>
+<p>Two cases skip this step. <code>MAX_TOOL_CALLS=1</code> spends the whole budget on the first lookup, and a model error ends research early (lesson 4).</p>
+
+<h2>7. Check yourself</h2>
+<p>Answer from memory first, then click.</p>
+
+<div class="q" data-correct="0" data-why="research_company calls search_kb itself before the model sees any tool.">
+<p>What searches first for a company?</p>
+<button>The knowledge base, with a query that code writes itself</button>
+<button>The web, with a topic that the model picks from the list</button>
+<button>Whichever tool the model decides to call on its first turn</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="2" data-why="research_company returns at once. No tool loop, no web search.">
+<p>The first grade says sufficient. What runs next for this company?</p>
+<button>One web search to confirm the facts found in the documents</button>
+<button>The tool loop, until the whole call budget has been used</button>
+<button>Nothing more, because research for this company returns</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="1" data-why="Sufficient needs both the flag and an empty missing list.">
+<p>The grader returns sufficient=True and missing=[tactics]. What does code decide?</p>
+<button>Sufficient, because the flag wins over the list of fields</button>
+<button>Not sufficient, because one field is still listed as missing</button>
+<button>An error, because the two values contradict each other</button>
+<div class="fb"></div></div>
+
+<div class="q" data-correct="2" data-why="Code runs one search_web itself, using the reserved call.">
+<p>The model stops calling tools, the grade fails and the web was never tried. What happens?</p>
+<button>Research returns at once with the knowledge base text only</button>
+<button>The model is asked again until it calls the web search tool</button>
+<button>Code runs one web search itself and grades the result</button>
+<div class="fb"></div></div>
+
+<p class="score" id="score"></p>
+
+<h2>Read next</h2>
+<p>Primary source: <a href="../../../src/agentic_rag/agent/grade.py"><code>src/agentic_rag/agent/grade.py</code></a> (37 lines). Then the <a href="../reference/glossary.html">glossary</a>.</p>
+<p>Next lesson: <a href="0004-when-calls-fail.html">when calls fail</a>.</p>
+
+<footer>If a line of code does not match this lesson, say so; the code wins.</footer>
+</main>
+<script src="../assets/quiz.js"></script>
+</body></html>
