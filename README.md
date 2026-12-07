@@ -15,7 +15,7 @@ Python 3.12+ · LangGraph · Chroma · Tavily · OpenAI or Ollama · Apache 2.0
 | Retrieval | Company metadata filter, then a model grades whether the evidence is enough | [retrieve.py](src/agentic_rag/kb/retrieve.py), [grade.py](src/agentic_rag/agent/grade.py) | [test_kb.py](tests/test_kb.py) |
 | Fault tolerance | Retries with jitter, `Retry-After`, deadline, circuit breaker, partial results | [web_search.py](src/agentic_rag/tools/web_search.py) | [test_web_search.py](tests/test_web_search.py) |
 | LLM security | Claims need a quote from their source. Code writes the report structure | [claims.py](src/agentic_rag/nodes/claims.py), [report.py](src/agentic_rag/nodes/report.py) | [test_injection.py](tests/test_injection.py) |
-| Honest limits | Attacks that still work are kept as strict expected failures | [injection.md](docs/injection.md) | [test_injection_open.py](tests/test_injection_open.py) |
+| Known gaps | Three attacks that still work are written as tests marked "expected to fail" | [injection.md](docs/injection.md) | [test_injection_open.py](tests/test_injection_open.py) |
 
 Tests use fake models and searches. They need no keys and no network.
 
