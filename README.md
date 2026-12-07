@@ -54,21 +54,6 @@ Web pages are untrusted. The app limits what a page can make the model say or de
 
 A page can still publish false information or sway which quotes are picked. Handling that means controlling which sources are trusted and having a person review the report. [docs/injection.md](docs/injection.md) describes each case and how to handle it.
 
-## Design decisions
-
-| Decision | Why | Cost |
-|---|---|---|
-| The model picks a search topic and code writes the query | Document text does not go into web queries | Less precise searches |
-| The report shows quotes, not the model's wording | A page cannot make the model state its own claim | The report reads as a list of quotes, with no analysis |
-| Code widens each quote to whole sentences | A pick cannot cut off a "not" or a condition | Longer lines, and a sentence over 1,500 characters is dropped |
-| The company name is your input, with known aliases merged | A page cannot rename the company you asked about | A typo or a long legal name stays as typed |
-| A quote that is not in its source is dropped | Citations point at text that exists | Some useful lines are lost |
-| The models that choose searches and judge sufficiency never read web pages | A page cannot tell the agent what to search or when to stop | A field counts as covered once its search returns results |
-| The sector comes from a fixed list | Free text from a page does not become a sector in web queries | Coarse sectors |
-| A competitor needs two websites or your documents | One page cannot plant a rival | Niche competitors can be missed |
-| A competitor your documents do not know is labelled "(unverified, found on the web)" | The reader can tell it apart | The label also shows if the knowledge base search failed |
-| The knowledge base is searched first, by code | Your documents are never skipped | One tool call is always spent on it |
-
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/), a [Tavily](https://tavily.com) key for web search, and either an OpenAI key or [Ollama](https://ollama.com).
