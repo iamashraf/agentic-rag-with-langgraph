@@ -48,6 +48,12 @@ flowchart LR
 
 For a web search, the model gets back only a result count. Unknown tools, extra fields and bad values are rejected, and the model is told why. Both tools only read, so a retry changes nothing.
 
+## Prompt injection
+
+Web pages are untrusted. The app limits what a page can make the model say or decide: the report prints source text only, and the models that choose searches never read web pages.
+
+A page can still publish false information or sway which quotes are picked. Handling that means controlling which sources are trusted and having a person review the report. [docs/injection.md](docs/injection.md) describes each case and how to handle it.
+
 ## Design decisions
 
 | Decision | Why | Cost |
@@ -143,15 +149,6 @@ Settings are read from `.env`, then `.env.local`. Delete `data/chroma` after cha
 
 - [docs/concepts.md](docs/concepts.md): the ideas behind the design.
 - [docs/learn/](docs/learn/README.md): short lessons with quizzes. Open the HTML files in a browser after cloning.
-
-## Limitations
-
-- A hostile web page can still be quoted, state false facts, steer which quotes are picked and influence names. See [docs/injection.md](docs/injection.md).
-- With `MAX_TOOL_CALLS=1`, or after a model call fails, the web may not be tried.
-- Company aliases are merged only for a small built-in list.
-- A document without `company:` is found only in passages that name the company.
-- Run one command at a time. The embedded vector store is not safe across processes.
-- `chromadb` 1.5.9 has published advisories with no fixed release. They concern the Chroma server. This app uses the embedded store and starts no server.
 
 ## Contributing
 

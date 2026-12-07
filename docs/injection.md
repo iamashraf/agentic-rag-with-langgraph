@@ -22,17 +22,19 @@ These hold even if the model obeys the page. Tests: `tests/test_injection.py`, `
 | Document text sent out in a web query | The query comes from a fixed topic list |
 | Page puts its own words in the sector | The sector comes from a fixed list |
 
-## Still open
+## What remains and how to handle it
 
-| What a page can still do | Why | To investigate |
-|---|---|---|
-| Be quoted, even if the quote is an order to the reader | The quote is real. Its source is listed | Source allowlists |
-| State false facts | The app does not check truth | Source reputation |
-| Influence which quotes the writer picks, and which table cell they land in | The report model reads the page | Rank quotes in code |
-| Get a sentence printed without the context that changes it, such as "This rumour is false." before it | Only the sentences holding the pick are printed. Sentence breaks are guessed from punctuation, and search snippets can start or end mid-sentence | Print neighbouring sentences |
-| Influence competitor names | A model reads pages to name them. Two sites look independent. A name can be up to 6 words, and reaches the search and grading prompts. The report labels ones your documents do not know | Source allowlists |
-| Pick which listed sector the company gets, or have it judged not real | The profile model reads pages | Source allowlists |
-| Fill a field with a useless page | Any search with results covers its field | Better sources |
+These come from reading web pages at all. A bigger model does not remove them. The controls below are not built into this demo.
+
+| What a page can still do | How to handle it |
+|---|---|
+| State false facts | Search only trusted domains (Tavily accepts an `include_domains` list). Require two independent sources per claim |
+| Be quoted, even if the quote is an order to the reader | Trusted domains, and a person reviews the report before anyone acts on it |
+| Sway which quotes the writer picks, and their table cell | Pick and rank quotes in code, for example by similarity to the field |
+| Lose the context around a sentence | Print the sentences before and after the quote |
+| Influence competitor names | Accept competitors only from your documents or a list you provide |
+| Pick the sector, or have a company judged not real | Let the user pass the sector, or confirm it before research starts |
+| Fill a field with a useless page | Filter results by search score and trusted domain |
 
 A summary line can also cite any company's source. Your own documents are read by every research model, so treat them as trusted input.
 
