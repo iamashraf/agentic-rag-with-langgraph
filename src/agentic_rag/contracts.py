@@ -1,9 +1,9 @@
 """Types shared by every module."""
 
 from datetime import date
-from typing import Literal
+from typing import Literal, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class ToolError(Exception):
@@ -41,8 +41,34 @@ class CompanyResearch(BaseModel):
     errors: list[str] = []
 
 
+# the sector goes into web queries, so it is one of these and never free text
+Sector = Literal[
+    "Technology",
+    "E-commerce and retail",
+    "Financial services",
+    "Healthcare",
+    "Automotive",
+    "Energy",
+    "Telecommunications",
+    "Media and entertainment",
+    "Consumer goods",
+    "Industrial and manufacturing",
+    "Transport and logistics",
+    "Travel and hospitality",
+    "Real estate and construction",
+    "Food and agriculture",
+    "Professional services",
+    "other",
+]
+
+
 class CompanyProfile(BaseModel):
     is_real: bool
-    canonical_name: str
-    sector: str = ""
+    canonical_name: str  # code replaces it with the user's input
+    sector: Sector = "other"
     competitors: list[str] = []
+
+    @field_validator("sector", mode="before")
+    @classmethod
+    def _known_sector(cls, value: object) -> object:
+        return value if value in get_args(Sector) else "other"

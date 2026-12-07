@@ -25,18 +25,18 @@
 <table>
 <tr><th>It can affect</th><th>It cannot</th></tr>
 <tr><td>Whether the company counts as real</td><td>Research anything when it says no</td></tr>
-<tr><td>The short name, sector and competitors</td><td>Pass values that fail the name filter, or add a competitor without your documents or two sites</td></tr>
+<tr><td>The sector and competitors</td><td>Change the company name you typed, pass a name that fails the filter or a sector outside the list, or add a competitor without your documents or two sites</td></tr>
 <tr><td>Which tool to call, the knowledge base query and the web topic</td><td>Write the web query, change the company in a tool call or exceed the call cap</td></tr>
-<tr><td>The grade, so whether research stops</td><td>Skip the first knowledge base search</td></tr>
-<tr><td>The wording of claims, and which sources they cite</td><td>Write headings or the source list, or cite without a matching quote</td></tr>
+<tr><td>The grade of your documents</td><td>Skip the first knowledge base search, or grade web pages</td></tr>
+<tr><td>Which quotes appear, and which sources they cite</td><td>Add its own wording, write headings or the source list, or cite without a matching quote</td></tr>
 </table>
 
 <h2>Web pages</h2>
 <ul>
-<li>They are read by the profile, research, grading and report models. So they can influence every model row above.</li>
-<li>Their words can reach a later web query through the sector or a competitor name, within the name filter's limits.</li>
-<li>Their text can appear in the report as claims and quotes that pass the checks. Their addresses appear under "Sources".</li>
-<li>The sanitizer strips the link forms it matches and escapes <code>&lt;</code> in report sentences.</li>
+<li>They are read by the profile and report models only. The tool-calling model and the grader never see them.</li>
+<li>Their words can reach later prompts and web queries through a competitor name, within the name filter's limits.</li>
+<li>Their text can appear in the report as quotes that pass the checks. Their addresses appear under "Sources".</li>
+<li>The sanitizer strips the link forms it matches and escapes <code>&lt;</code> in report quotes.</li>
 </ul>
 
 <h2>Your documents</h2>
@@ -55,7 +55,7 @@
 <tr><td>Quote check</td><td><a href="../../../src/agentic_rag/nodes/claims.py"><code>src/agentic_rag/nodes/claims.py</code></a></td></tr>
 <tr><td>Text cleaning and source addresses</td><td><a href="../../../src/agentic_rag/nodes/sanitize.py"><code>src/agentic_rag/nodes/sanitize.py</code></a> and <a href="../../../src/agentic_rag/nodes/report.py"><code>src/agentic_rag/nodes/report.py</code></a></td></tr>
 </table>
-<p>These limits do not check truth or meaning. Read the report as a draft and open the sources. Open attacks are in <a href="../lessons/0005-untrusted-text.html">lesson 5</a>.</p>
+<p>These limits do not check truth or meaning, and do not make injection impossible. Read the report as a draft and open the sources. Open attacks are in <a href="../lessons/0005-untrusted-text.html">lesson 5</a>.</p>
 
 <footer>If this page does not match the code, the code wins.</footer>
 </main>

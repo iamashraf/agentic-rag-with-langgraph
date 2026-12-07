@@ -15,7 +15,7 @@ A tool is a function the model can ask the app to run. The model never runs anyt
 1. The app sends the model each tool's name, docstring and argument schema.
 2. The model replies with a tool name and arguments.
 3. Code validates them, runs the function and sends the result back.
-4. The model reads it and calls again or stops.
+4. The model reads the reply and calls again or stops. For a web search the reply is only a count.
 
 Every call needs a reply, including rejected and skipped ones, or the API refuses the next request.
 
@@ -40,7 +40,7 @@ class search_web(BaseModel):
     topic: Literal[tuple(WEB_TOPICS)]
 ```
 
-The model picks a topic and code writes the query, so document text does not go into it. The company's sector and competitor names also appear in queries. A model reads web pages to produce them, so a hostile page can influence those few words.
+The model picks a topic and code writes the query, so document text does not go into it. The sector comes from a fixed list. The company and competitor names also appear in queries. The company name is your input. A model reads web pages to name competitors, so a hostile page can influence those few words.
 
 Code: `agent/research.py`, `tools/web_search.py`
 
@@ -63,9 +63,9 @@ A similarity search always returns something, even when nothing is relevant. Mat
 This app does two things instead:
 
 - Filters the search on company metadata.
-- Asks a model which report fields the evidence can answer.
+- Asks a model which report fields your documents can answer.
 
-If there is no evidence, code answers "insufficient" without calling the model.
+The grader never reads web pages. For the web, code counts a field as covered when a search on that topic returns results. If your documents have nothing, code answers "insufficient" without calling the model.
 
 Code: `kb/retrieve.py`, `agent/grade.py`
 
@@ -75,6 +75,7 @@ The model decides which tool to call. Code decides what it may never do:
 
 - The knowledge base is searched first.
 - The model cannot change which company it is researching.
+- Each missing field gets a web search, while calls remain.
 - Tool calls are capped, and one is reserved for the web. With `MAX_TOOL_CALLS=1`, or after a model or grader error, the web may not be tried.
 
 ## Resilient web calls
@@ -92,9 +93,14 @@ Code: `tools/web_search.py`
 
 ## Prompt injection
 
-Search results can contain instructions aimed at the model. Telling the model to ignore them helps but does not guarantee anything. Limits in code are what hold. [injection.md](injection.md) lists what they block and what stays open.
+Search results can contain instructions aimed at the model. Telling the model to ignore them helps but does not guarantee anything. This app removes abilities instead:
 
-Code: `nodes/sanitize.py`
+- Models that choose tools or judge sufficiency never see web text.
+- The report model only picks quotes. Code prints the whole sentences from the source.
+
+[injection.md](injection.md) lists what this blocks and what stays open.
+
+Code: `agent/`, `nodes/claims.py`, `nodes/sanitize.py`
 
 ## Context budgets
 

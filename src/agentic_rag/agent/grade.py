@@ -18,9 +18,11 @@ class Grade(BaseModel):
 
 
 def grade(model, company: str, evidence: list[Evidence]) -> tuple[bool, list[str]]:
+    # this verdict steers the agent, so the grader never reads web pages
+    evidence = [e for e in evidence if e.origin == "internal_kb"]
     if not evidence:
         return False, list(FIELDS)
-    items = "\n\n".join(f"[{e.origin}] {e.citation}\n{e.text}" for e in evidence)
+    items = "\n\n".join(f"{e.citation}\n{e.text}" for e in evidence)
     items = items.replace("<", "&lt;")  # text cannot close the <evidence> tag
     result = model.with_structured_output(Grade).invoke(
         [

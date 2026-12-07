@@ -87,11 +87,34 @@ def test_kb_sufficient_means_no_web():
     assert [e.citation for e in result.evidence] == ["T, S, n.d."]
 
 
-def test_kb_miss_leads_to_web():
-    model = FakeModel([YES], [AIMessage("nothing to do")])
-    result = research_company(model, "Apple", "tech", lambda c, q: [], web)
-    assert result.sufficient
+def test_kb_miss_searches_the_web_for_every_field_without_a_grader():
+    sent = []
+    model = FakeModel([], [AIMessage("nothing to do")])
+    result = research_company(model, "Apple", "other", lambda c, q: [], lambda q: sent.append(q) or web(q))
+    assert result.sufficient and result.missing == []
+    assert sent == [
+        "Apple business strategy",
+        "Apple recent competitive moves",
+        "Apple competitive strengths",
+        "Apple weaknesses and risks",
+    ]
     assert [(e.origin, e.citation) for e in result.evidence] == [("web", "https://x.test")]
+
+
+def test_web_searches_for_missing_fields_stay_within_the_cap():
+    model = FakeModel([], [AIMessage("nothing to do")])
+    result = research_company(model, "Apple", "other", lambda c, q: [], web, max_tool_calls=3)
+    assert result.missing == ["strengths", "weaknesses"] and not result.sufficient
+
+
+def test_model_written_names_do_not_reach_the_errors():
+    unknown = {"name": "SECRET", "args": {}, "id": "1"}
+    extra = {"name": "search_kb", "args": {"query": "q", "SECRET": 1}, "id": "2"}
+    bad = {"name": "SECRET", "args": "{", "id": "3", "error": "json"}
+    reply = AIMessage("", tool_calls=[unknown, extra], invalid_tool_calls=[bad])
+    model = FakeModel([NO] * 2, [reply, AIMessage("done")])
+    result = research_company(model, "Apple", "tech", kb, web)
+    assert len(result.errors) == 3 and "SECRET" not in str(result.errors)
 
 
 def test_failed_web_search_is_an_error_not_evidence():
@@ -100,7 +123,8 @@ def test_failed_web_search_is_an_error_not_evidence():
 
     model = FakeModel([NO] * 2, [calls("search_web"), AIMessage("done")])
     result = research_company(model, "Apple", "tech", kb, broken)
-    assert result.errors == ["search_web: web is down"]
+    assert result.errors == ["search_web: web is down"] * 2  # the model's try, then code's
+    assert result.missing == ["tactics"] and not result.sufficient
     assert [e.origin for e in result.evidence] == ["internal_kb"]
 
 
@@ -116,6 +140,6 @@ def test_model_text_never_reaches_the_web_query():
     free = {"name": "search_web", "args": {"topic": "SECRET"}, "id": "2"}
     ok = {"name": "search_web", "args": {"topic": "pricing"}, "id": "3"}
     model = FakeModel([NO] * 3, [AIMessage("", tool_calls=[leak, free, ok]), AIMessage("done")])
-    result = research_company(model, "Apple", "tech", kb, lambda q: sent.append(q) or web(q))
-    assert sent == ["Apple tech pricing"]
+    result = research_company(model, "Apple", "Technology", kb, lambda q: sent.append(q) or web(q))
+    assert sent == ["Apple Technology pricing", "Apple Technology recent competitive moves"]
     assert len(result.errors) == 2 and "SECRET" not in str(result.errors)

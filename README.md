@@ -1,8 +1,8 @@
 # agentic-rag-with-langgraph
 
-A command-line research agent that writes a cited competitor report for a company. One agent per company uses tool calling to choose what to search, grades what it found, and searches again if needed.
+A command-line research agent that writes a cited competitor report for a company. One agent per company uses tool calling to choose what to search, grades your documents, and searches the web for what they lack.
 
-It is a small demo of the engineering around a language model: limits on tools, recovery from failures, and checks on what the model writes.
+It is a small demo of the engineering around a language model: limits on tools, recovery from failures, and limits on what a model can say or decide.
 
 Python 3.12+ · LangGraph · Chroma · Tavily · OpenAI or Ollama · Apache 2.0
 
@@ -12,10 +12,10 @@ Python 3.12+ · LangGraph · Chroma · Tavily · OpenAI or Ollama · Apache 2.0
 |---|---|---|---|
 | Agent orchestration | Parallel research agents fan out and merge in a LangGraph graph, with a concurrency limit | [graph.py](src/agentic_rag/graph.py) | [test_graph.py](tests/test_graph.py) |
 | Tool design | Typed schemas, strict validation, call caps, errors the model can recover from | [research.py](src/agentic_rag/agent/research.py) | [test_research.py](tests/test_research.py) |
-| Retrieval | Company metadata filter, then a model grades whether the evidence is enough | [retrieve.py](src/agentic_rag/kb/retrieve.py), [grade.py](src/agentic_rag/agent/grade.py) | [test_kb.py](tests/test_kb.py) |
+| Retrieval | Company metadata filter, then a model grades whether your documents are enough | [retrieve.py](src/agentic_rag/kb/retrieve.py), [grade.py](src/agentic_rag/agent/grade.py) | [test_kb.py](tests/test_kb.py) |
 | Fault tolerance | Retries with jitter, `Retry-After`, deadline, circuit breaker, partial results | [web_search.py](src/agentic_rag/tools/web_search.py) | [test_web_search.py](tests/test_web_search.py) |
-| LLM security | Claims need a quote from their source. Code writes the report structure | [claims.py](src/agentic_rag/nodes/claims.py), [report.py](src/agentic_rag/nodes/report.py) | [test_injection.py](tests/test_injection.py) |
-| Known gaps | Three attacks that still work are written as tests marked "expected to fail" | [injection.md](docs/injection.md) | [test_injection_open.py](tests/test_injection_open.py) |
+| LLM security | The report shows only checked quotes. The models that choose searches and judge sufficiency never read web pages | [claims.py](src/agentic_rag/nodes/claims.py), [report.py](src/agentic_rag/nodes/report.py) | [test_injection.py](tests/test_injection.py) |
+| Known gaps | What a hostile page can still do is written down | [injection.md](docs/injection.md) | |
 
 Tests use fake models and searches. They need no keys and no network.
 
@@ -36,8 +36,8 @@ flowchart LR
 | Step | What happens | Code |
 |---|---|---|
 | Profile | Confirms the company and names its sector and competitors | `nodes/company.py` |
-| Research | Searches and grades, in parallel for each company | `agent/` |
-| Report | Keeps only claims backed by a quote, then cites them | `nodes/report.py`, `nodes/claims.py` |
+| Research | Searches, in parallel for each company. A model grades your documents only | `agent/` |
+| Report | The model picks quotes. Code checks them and prints the whole sentences with citations | `nodes/report.py`, `nodes/claims.py` |
 
 ### The two tools
 
@@ -46,16 +46,21 @@ flowchart LR
 | `search_kb` | `query`, 1 to 200 characters | Your analyst documents, tried first | Recent news |
 | `search_web` | `topic`, one of a fixed list | What the documents lack | What `search_kb` already answered |
 
-Unknown tools, extra fields and bad values are rejected, and the model is told why. Both tools only read, so a retry changes nothing.
+For a web search, the model gets back only a result count. Unknown tools, extra fields and bad values are rejected, and the model is told why. Both tools only read, so a retry changes nothing.
 
 ## Design decisions
 
 | Decision | Why | Cost |
 |---|---|---|
 | The model picks a search topic and code writes the query | Document text does not go into web queries | Less precise searches |
-| The model returns claims as JSON and code writes the report | A web page cannot forge headings, links or source lists | A rigid report format |
-| A claim without a matching quote is dropped | Citations point at text that exists | Some true statements are lost |
+| The report shows quotes, not the model's wording | A page cannot make the model state its own claim | The report reads as a list of quotes, with no analysis |
+| Code widens each quote to whole sentences | A pick cannot cut off a "not" or a condition | Longer lines, and a sentence over 1,500 characters is dropped |
+| The company name is your input, with known aliases merged | A page cannot rename the company you asked about | A typo or a long legal name stays as typed |
+| A quote that is not in its source is dropped | Citations point at text that exists | Some useful lines are lost |
+| The models that choose searches and judge sufficiency never read web pages | A page cannot tell the agent what to search or when to stop | A field counts as covered once its search returns results |
+| The sector comes from a fixed list | Free text from a page does not become a sector in web queries | Coarse sectors |
 | A competitor needs two websites or your documents | One page cannot plant a rival | Niche competitors can be missed |
+| A competitor your documents do not know is labelled "(unverified, found on the web)" | The reader can tell it apart | The label also shows if the knowledge base search failed |
 | The knowledge base is searched first, by code | Your documents are never skipped | One tool call is always spent on it |
 
 ## Quick start
@@ -73,7 +78,7 @@ uv run agentic-rag ask Amazon
 Progress goes to stderr and the report to stdout:
 
 ```text
-[profile] real=True sector='E-commerce & Technology' competitors=['Walmart', 'Alibaba', 'eBay']
+[profile] real=True sector='E-commerce and retail' competitors=['Walmart', 'Alibaba', 'eBay']
 [research] Walmart: sources=['web'] sufficient=True errors=[]
 [research] Amazon: sources=['internal_kb', 'web'] sufficient=True errors=[]
 ```
@@ -141,8 +146,7 @@ Settings are read from `.env`, then `.env.local`. Delete `data/chroma` after cha
 
 ## Limitations
 
-- Claims are checked against a quote by words, not by meaning. A reversed claim can pass.
-- A hostile web page can still skew the report, and can influence the sector and competitor words in web queries. See [docs/injection.md](docs/injection.md).
+- A hostile web page can still be quoted, state false facts, steer which quotes are picked and influence names. See [docs/injection.md](docs/injection.md).
 - With `MAX_TOOL_CALLS=1`, or after a model call fails, the web may not be tried.
 - Company aliases are merged only for a small built-in list.
 - A document without `company:` is found only in passages that name the company.

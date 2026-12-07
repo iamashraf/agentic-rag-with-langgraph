@@ -20,8 +20,8 @@ class FakeModel:
 
     def stream(self, messages):
         self.prompts.append(messages)
-        yield AIMessageChunk(content='{"section": "summary", "text": "Xs everywhere", ')
-        yield AIMessageChunk(content='"cite": 1, "quote": "MARK_Aco_0 xxxxxxxxxxxxxxxxxxxx"}')
+        yield AIMessageChunk(content='{"section": "summary", ')
+        yield AIMessageChunk(content='"cite": 1, "quote": "MARK_Aco_0 xxxx xxxx xxxx"}')
 
 
 def test_every_company_survives_huge_evidence():
@@ -30,7 +30,7 @@ def test_every_company_survives_huge_evidence():
         n: CompanyResearch(
             company=n,
             evidence=[
-                Evidence(origin="web", text=f"MARK_{n}_{i} " + "x" * 500_000, citation=f"u/{n}/{i}")
+                Evidence(origin="web", text=f"MARK_{n}_{i} " + "xxxx xxxx xxxx. " + "Xxxx " * 100_000, citation=f"u/{n}/{i}")
                 for i in range(3)
             ],
         )
@@ -45,7 +45,7 @@ def test_every_company_survives_huge_evidence():
     assert all(f"MARK_{n}_{i}" in prompt for n in names for i in range(3))
     assert len(prompt) < 60_000
     assert "".join(tokens) == report
-    assert "- Xs everywhere" not in report.split("## Comparison")[1]
+    assert '- "MARK_Aco_0 xxxx xxxx xxxx." [1]' in report
     assert "- Dco: web" in report and "12. u/Dco/2" in report
 
 

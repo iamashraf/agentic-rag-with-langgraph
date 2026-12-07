@@ -27,4 +27,4 @@ def inline(text: str) -> str:
     text = _NUMBER_REF.sub("", text)  # code adds the verified number itself
     text = text.replace("<", "&lt;").replace("|", "\\|")
     # whatever the patterns above missed still cannot form a link
-    return text.replace("](", "] (").replace("]:", "] :").lstrip("#>=-*+ ")
+    return text.replace("](", "] (").replace("]:", "] :")

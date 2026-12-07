@@ -74,7 +74,7 @@ graph.add_edge("report", END)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/state.py"><code>src/agentic_rag/state.py</code></a></p>
 
 <h2>4. Node: profile</h2>
-<p><code>profile</code> runs one web search, then asks the model for a typed answer: is it real, its short name, sector and competitors. <b>Structured output</b> means the model must fill a schema instead of writing free text.</p>
+<p><code>profile</code> runs one web search, then asks the model for a typed answer: is it real, its sector (from a fixed list) and competitors. The company name is your input, with known aliases merged. <b>Structured output</b> means the model must fill a schema instead of writing free text.</p>
 <pre data-file="src/agentic_rag/nodes/company.py"><code>profile = model.with_structured_output(CompanyProfile).invoke(
     [
         ("system", SYSTEM),</code></pre>
@@ -108,12 +108,12 @@ graph.add_edge("report", END)</code></pre>
 <p>Lessons 2 and 3 open up <code>research_company</code>.</p>
 
 <h2>6. Node: report</h2>
-<p><code>report</code> runs after the research nodes finish. The model writes claims as JSON lines, and code builds the report from the claims that pass a check.</p>
+<p><code>report</code> runs after the research nodes finish. The model picks quotes as JSON lines, and code builds the report from the quotes it finds in their sources.</p>
 <pre data-file="src/agentic_rag/nodes/report.py"><code>emit("## Executive summary\n\n")
 tokens = (str(chunk.text) for chunk in model.stream([("system", SYSTEM), ("human", prompt)]))
 for claim in parse_claims(tokens):</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/nodes/report.py"><code>src/agentic_rag/nodes/report.py</code></a></p>
-<p>A summary line prints as soon as its claim passes. The comparison table, insights and sources print after the model finishes.</p>
+<p>A summary line prints as soon as its quote is found. The comparison table and sources print after the model finishes.</p>
 
 <h2>7. Check yourself</h2>
 <p>Answer from memory first, then click.</p>
@@ -139,7 +139,7 @@ for claim in parse_claims(tokens):</code></pre>
 <button>The report node writes a report with no evidence in it</button>
 <div class="fb"></div></div>
 
-<div class="q" data-correct="1" data-why="Summary lines are emitted inside the claim loop. Table cells and insights are collected first.">
+<div class="q" data-correct="1" data-why="Summary lines are emitted inside the claim loop. Table cells are collected first.">
 <p>Which part of the report can print while the model is still writing?</p>
 <button>The comparison table, one row at a time as rows arrive</button>
 <button>The summary lines, each one after its claim is checked</button>

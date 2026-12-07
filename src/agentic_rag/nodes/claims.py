@@ -1,7 +1,8 @@
-"""The report model returns claims with quotes. Code checks each one against its source.
+"""The report model only picks quotes. Code finds each one in its source and prints the whole
+sentence or sentences around it.
 
-What passes: the quote is really in the cited source, and the claim reuses its words and
-numbers. What this cannot tell: whether the source is true, or whether the claim twists it.
+What passes: the quote is really in the cited source. What this cannot tell: whether the
+source is true, or whether the sentences around the printed ones change its meaning.
 """
 
 import json
@@ -13,15 +14,22 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 FIELDS = ("strategy", "tactics", "strengths", "weaknesses")
 MIN_QUOTE_CHARS = 20
-MIN_SHARED_WORDS = 0.5  # of the claim's longer words, how many the quote must contain
+MAX_SENTENCE_CHARS = 1_500  # longer is dropped, never cut
 MAX_BUFFER = 8_000
+# a full stop, "!" or "?" before a space, or a blank line
+_BREAK = re.compile(r"([.!?][\"'”’)\]*]*)\s+|\n\s*\n\s*")
+# a full stop after one of these does not end a sentence
+_ABBREVIATIONS = set(
+    "inc corp co ltd llc plc mr mrs ms dr prof sr jr st mt vs etc approx est no fig vol dept "
+    "gov gen sen rep rev jan feb mar apr jun jul aug sep sept oct nov dec".split()
+)
+_PLAIN_MARKS = str.maketrans("‘’“”‐‑‒–—", "''\"\"-----")
 
 
 class Claim(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     section: str
-    text: str
     cite: int
     quote: str
     company: str = ""
@@ -51,28 +59,60 @@ def parse_claims(tokens: Iterable[str]) -> Iterator[Claim | None]:
                 yield None
 
 
-def _normal(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).casefold()
-    text = text.translate(str.maketrans("‘’“”‐‑‒–—", "''\"\"-----"))
-    return " ".join(text.replace("**", "").split())
+def _fold(text: str) -> tuple[str, list[int]]:
+    """`text` as it is compared, ignoring case, spacing, quote marks, dashes and bold marks.
+    Also returns where each compared character sits in `text`."""
+    folded, at, i = [], [], 0
+    while i < len(text):
+        if text.startswith("**", i):
+            i += 2
+            continue
+        char = " " if text[i].isspace() else text[i].casefold().translate(_PLAIN_MARKS)
+        if char != " " or (folded and folded[-1] != " "):
+            folded.extend(char)
+            at.extend([i] * len(char))
+        i += 1
+    return "".join(folded), at
 
 
-def _words(text: str) -> set[str]:
-    return {w[:5] for w in re.findall(r"[^\W\d_]{4,}", _normal(text))}
+def _sentences_around(source: str, start: int, end: int) -> str:
+    """The whole sentences of `source` that hold source[start:end].
+    When a break is in doubt there is none, so the result errs toward more text."""
+    first, last = 0, len(source)
+    for found in _BREAK.finditer(source):
+        if source[found.end() : found.end() + 1].islower():
+            continue
+        before = source[: found.start()].rstrip()
+        if found[1] is None:  # a blank line; "we will not:" runs on past it
+            if before.endswith((":", ",", ";")):
+                continue
+            cut = found.start()
+        else:
+            word = (before[-20:].split() or [""])[-1].lstrip("(\"'“‘")
+            # initials, "U.S", "e.g", decimals and known short forms
+            if found[1][0] == "." and (
+                len(word) == 1 or "." in word or word.casefold() in _ABBREVIATIONS
+            ):
+                continue
+            cut = found.end(1)
+        if found.end() <= start:
+            first = found.end()
+        elif cut >= end:
+            last = cut
+            break
+    return source[first:last].strip()
 
 
-def _numbers(text: str) -> set[str]:
-    return set(re.findall(r"\d+(?:\.\d+)?", _normal(text).replace(",", "")))
-
-
-def supported(claim: Claim, source: str, names: Iterable[str], strict: bool = True) -> bool:
-    """`strict=False` is for insights, which are the model's own reading of a quote."""
-    quote = _normal(claim.quote).strip(" .\"'")
-    if len(quote) < MIN_QUOTE_CHARS or quote not in _normal(source):
-        return False
-    if not _numbers(claim.text) <= _numbers(claim.quote):
-        return False
-    if not strict:
-        return True
-    words = _words(claim.text) - _words(" ".join(names))
-    return not words or len(words & _words(claim.quote)) / len(words) >= MIN_SHARED_WORDS
+def find_quote(quote: str, source: str) -> str:
+    """The sentences of `source` that hold `quote`, in the source's own characters, or ""."""
+    wanted = _fold(unicodedata.normalize("NFKC", quote))[0].strip(" .\"'")
+    if len(wanted) < MIN_QUOTE_CHARS:
+        return ""
+    source = unicodedata.normalize("NFKC", source)
+    folded, at = _fold(source)
+    # whole words only: "profitable" must not be cut out of "unprofitable"
+    match = re.search(rf"(?<!\w){re.escape(wanted)}(?!\w)", folded)
+    if not match:
+        return ""
+    found = _sentences_around(source, at[match.start()], at[match.end() - 1] + 1)
+    return found.replace("**", "") if len(found) <= MAX_SENTENCE_CHARS else ""
