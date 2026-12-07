@@ -50,5 +50,10 @@ def test_parallel_research_is_limited(monkeypatch, limit):
     profile = CompanyProfile(is_real=True, canonical_name="A", competitors=["B", "C"])
     _app(monkeypatch, profile)  # installs the fakes
     monkeypatch.setattr(graph_module, "research_company", slow)
-    graph_module.build_graph(None, None, None, max_parallel=limit).invoke({"company_name": "a"})
+    app = graph_module.build_graph(None, None, None, max_parallel=limit)
+    # stream like the CLI does, on a daemon thread so a deadlock fails instead of hanging
+    run = threading.Thread(target=run_ask, args=(app, "a"), daemon=True)
+    run.start()
+    run.join(timeout=10)
+    assert not run.is_alive(), "graph deadlocked"
     assert peak[0] == limit

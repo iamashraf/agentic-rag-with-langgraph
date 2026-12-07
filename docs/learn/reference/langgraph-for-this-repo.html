@@ -61,9 +61,9 @@ text = write_report(model, state["profile"], state["research"], writer=writer)</
 <p class="note">Source: <a href="../../../src/agentic_rag/cli.py"><code>src/agentic_rag/cli.py</code></a></p>
 
 <h2>Concurrency limit</h2>
-<p><code>max_concurrency</code> caps how many research nodes run at once. The others wait to start. Set <code>MAX_PARALLEL_RESEARCH</code> (default 4), and use 1 for a single local model.</p>
+<p>A semaphore caps how many research nodes run at once. The others wait for a slot. LangGraph's <code>max_concurrency</code> is not used: set to 1 it deadlocks <code>stream()</code>. Set <code>MAX_PARALLEL_RESEARCH</code> (default 4), and use 1 for a single local model.</p>
 <pre data-file="src/agentic_rag/graph.py"><code># agents beyond this wait to start, instead of queueing on the model and timing out
-return graph.compile().with_config({"max_concurrency": max_parallel})</code></pre>
+slots = BoundedSemaphore(max_parallel)</code></pre>
 <p class="note">Source: <a href="../../../src/agentic_rag/graph.py"><code>src/agentic_rag/graph.py</code></a></p>
 <p>Parallel nodes run in threads. Anything they share must be thread-safe, which is why <code>WebSearch</code> keeps one session per thread.</p>
 

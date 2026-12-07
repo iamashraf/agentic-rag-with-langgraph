@@ -1,6 +1,7 @@
 """profile -> one research agent per company, in parallel -> report."""
 
 from collections.abc import Callable
+from threading import BoundedSemaphore
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
@@ -20,6 +21,9 @@ def build_graph(
     max_tool_calls: int = 5,
     max_parallel: int = 4,
 ):
+    # Not LangGraph's max_concurrency: at 1, stream() takes the only worker and no node runs.
+    slots = BoundedSemaphore(max_parallel)
+
     def in_kb(company: str) -> bool:
         try:
             return bool(kb_search(company, company))
@@ -39,9 +43,10 @@ def build_graph(
         ]
 
     def research(task: dict):
-        result = research_company(
-            model, task["company"], task["sector"], kb_search, web_search, max_tool_calls
-        )
+        with slots:  # waiting here, not at the model, so requests do not time out in its queue
+            result = research_company(
+                model, task["company"], task["sector"], kb_search, web_search, max_tool_calls
+            )
         return {"research": {task["company"]: result}}
 
     def reject(state: AgentState):
@@ -64,5 +69,4 @@ def build_graph(
     graph.add_edge("research", "report")
     graph.add_edge("reject", END)
     graph.add_edge("report", END)
-    # agents beyond this wait to start, instead of queueing on the model and timing out
-    return graph.compile().with_config({"max_concurrency": max_parallel})
+    return graph.compile()
